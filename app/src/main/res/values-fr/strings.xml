@@ -25,9 +25,9 @@
     <string name="g_agenda">AGENDA</string>
     <string name="opt_apropos">À PROPOS</string>
     <string name="opt_par">PAR SAKIE  ·  SAKIE.ME  ›</string>
-    <string name="opt_credits">CODE SOUS LICENCE POLYFORM NONCOMMERCIAL 1.0.0 : LIBRE DE LE MODIFIER ET LE PARTAGER, JAMAIS DE LE VENDRE. LES NOMS SAKI ET SAKU, LES KANA ET LES LOGOS SONT PROTÉGÉS PAR COPYRIGHT.\nPOLICE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nSAKI N\'A PAS ACCÈS À INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="opt_credits">CODE SOUS LICENCE POLYFORM NONCOMMERCIAL 1.0.0 : LIBRE DE LE MODIFIER ET LE PARTAGER, JAMAIS DE LE VENDRE. LE NOM TOZEN ET LES LOGOS SONT PROTÉGÉS PAR COPYRIGHT.\nPOLICE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN HOME N\'A PAS ACCÈS À INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="confirmer">CONFIRMER ?</string>
-    <string name="opt_fond_noir">Fond d\'écran noir</string>
+    <string name="opt_fond_noir">Fond d\'écran assorti</string>
     <string name="fond_choix">Fond d\'écran</string>
     <string name="fond_refus">Android a refusé de changer le fond d\'écran</string>
     <string name="tuile_wifi">WI-FI</string>
@@ -64,7 +64,7 @@
     <string name="p_ouvrir_reglage">Ouvrir le réglage d\'Android</string>
     <string name="p_luminosite_parle">Luminosité</string>
     <string name="p_volume_parle">Volume</string>
-    <string name="p_options_parle">Options de Saki</string>
+    <string name="p_options_parle">Options de Tozen</string>
     <string name="p_shizuku_parle">Shizuku arrêté. Ouvrir Shizuku</string>
     <string name="p_modifier_panneau">MODIFIER LE PANNEAU</string>
     <string name="p_panneau">PANNEAU</string>
@@ -73,7 +73,7 @@
     <string name="p_ouvrir">OUVRIR</string>
     <string name="p_luminosite">LUMINOSITÉ</string>
     <string name="p_volume">VOLUME</string>
-    <string name="p_options">OPTIONS DE SAKI</string>
+    <string name="p_options">OPTIONS DE TOZEN</string>
     <string name="p_shizuku">SHIZUKU ARRÊTÉ · TOUCHER POUR OUVRIR</string>
     <string name="p_aide_modif">GLISSER › DÉPLACER  ·  TOUCHER › RETIRER</string>
     <string name="p_reserve">RÉSERVE  ·  TOUCHER › AJOUTER</string>
@@ -121,7 +121,7 @@
     <string name="m_pas_agenda">Aucune appli d\'agenda sur ce téléphone</string>
     <string name="m_recherche">RECHERCHE</string>
     <string name="m_copier">TOUCHER POUR COPIER</string>
-    <string name="m_options_saki">OPTIONS DE SAKI ›</string>
+    <string name="m_options_saki">OPTIONS DE TOZEN ›</string>
     <string name="m_contacts">CONTACTS</string>
     <string name="m_renommer">RENOMMER</string>
     <string name="m_numero">NUMÉRO    #</string>
@@ -154,11 +154,15 @@
     <string name="dep_boutique">Boutique</string>
     <string name="dep_reglages">Réglages</string>
     <string name="bv_titre">BIENVENUE</string>
-    <string name="bv_texte">Pour remplacer ton écran d\'accueil, Saki a besoin de l\'accord d\'Android. Le reste ne sera demandé qu\'au moment où tu en auras besoin.</string>
+    <string name="bv_texte">Pour remplacer ton écran d\'accueil, Tozen\u00A0Home a besoin de l\'accord d\'Android. Le reste ne sera demandé qu\'au moment où tu en auras besoin.</string>
     <string name="bv_definir">DÉFINIR COMME ÉCRAN D\'ACCUEIL  ›</string>
     <string name="bv_plus_tard">PLUS TARD</string>
     <string name="ac_inv_meteo">Afficher la météo</string>
     <string name="ac_inv_agenda">Afficher le prochain rendez-vous</string>
     <string name="opt_notifs">AUTORISER L\'ACCÈS AUX NOTIFICATIONS  ›</string>
     <string name="opt_notifs_note">POUR LES PASTILLES ET LE LECTEUR DE MUSIQUE.</string>
+    <string name="ac_inv_notifs">Notifications</string>
+    <string name="fond_explication">Android va montrer un aperçu tout uni, à la couleur de ton thème. C\'est normal : valide-le, puis choisis l\'écran d\'accueil et l\'écran de verrouillage.</string>
+    <string name="fond_annuler">ANNULER</string>
+    <string name="fond_continuer">CONTINUER</string>
 </resources>

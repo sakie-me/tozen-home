@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="theme_title">THEME</string>
+    <string name="theme_ink">Ink</string>
+    <string name="theme_night">Night</string>
+    <string name="theme_amber">Amber</string>
+    <string name="theme_paper">Paper</string>
+    <string name="theme_question">Apply this theme to %1$s too?</string>
+    <string name="theme_no">NOT NOW</string>
+    <string name="theme_yes">APPLY</string>
+</resources>

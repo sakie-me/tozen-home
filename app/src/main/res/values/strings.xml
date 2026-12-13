@@ -25,9 +25,9 @@
     <string name="g_agenda">CALENDAR</string>
     <string name="opt_apropos">ABOUT</string>
     <string name="opt_par">BY SAKIE  ·  SAKIE.ME  ›</string>
-    <string name="opt_credits">CODE UNDER THE POLYFORM NONCOMMERCIAL 1.0.0 LICENSE: FREE TO MODIFY AND SHARE, NEVER TO SELL. THE NAMES SAKI AND SAKU, THE KANA AND THE LOGOS ARE PROTECTED BY COPYRIGHT.\nJETBRAINS MONO FONT (SIL OPEN FONT LICENSE 1.1).\nSAKI HAS NO INTERNET ACCESS.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="opt_credits">CODE UNDER THE POLYFORM NONCOMMERCIAL 1.0.0 LICENSE: FREE TO MODIFY AND SHARE, NEVER TO SELL. THE TOZEN NAME AND LOGOS ARE PROTECTED BY COPYRIGHT.\nJETBRAINS MONO FONT (SIL OPEN FONT LICENSE 1.1).\nTOZEN HOME HAS NO INTERNET ACCESS.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="confirmer">CONFIRM?</string>
-    <string name="opt_fond_noir">Black wallpaper</string>
+    <string name="opt_fond_noir">Matching wallpaper</string>
     <string name="fond_choix">Wallpaper</string>
     <string name="fond_refus">Android refused to change the wallpaper</string>
     <string name="tuile_wifi">WI-FI</string>
@@ -64,7 +64,7 @@
     <string name="p_ouvrir_reglage">Open in Android settings</string>
     <string name="p_luminosite_parle">Brightness</string>
     <string name="p_volume_parle">Volume</string>
-    <string name="p_options_parle">Saki options</string>
+    <string name="p_options_parle">Tozen options</string>
     <string name="p_shizuku_parle">Shizuku stopped. Open Shizuku</string>
     <string name="p_modifier_panneau">EDIT THE PANEL</string>
     <string name="p_panneau">PANEL</string>
@@ -73,7 +73,7 @@
     <string name="p_ouvrir">OPEN</string>
     <string name="p_luminosite">BRIGHTNESS</string>
     <string name="p_volume">VOLUME</string>
-    <string name="p_options">SAKI OPTIONS</string>
+    <string name="p_options">TOZEN OPTIONS</string>
     <string name="p_shizuku">SHIZUKU STOPPED · TAP TO OPEN</string>
     <string name="p_aide_modif">DRAG › MOVE  ·  TAP › REMOVE</string>
     <string name="p_reserve">AVAILABLE  ·  TAP › ADD</string>
@@ -121,7 +121,7 @@
     <string name="m_pas_agenda">No calendar app on this phone</string>
     <string name="m_recherche">SEARCH</string>
     <string name="m_copier">TAP TO COPY</string>
-    <string name="m_options_saki">SAKI OPTIONS ›</string>
+    <string name="m_options_saki">TOZEN OPTIONS ›</string>
     <string name="m_contacts">CONTACTS</string>
     <string name="m_renommer">RENAME</string>
     <string name="m_numero">NUMBER    #</string>
@@ -154,11 +154,15 @@
     <string name="dep_boutique">Store</string>
     <string name="dep_reglages">Settings</string>
     <string name="bv_titre">WELCOME</string>
-    <string name="bv_texte">To replace your home screen, Saki needs Android\'s permission. Everything else is asked only when you need it.</string>
+    <string name="bv_texte">To replace your home screen, Tozen\u00A0Home needs Android\'s permission. Everything else is asked only when you need it.</string>
     <string name="bv_definir">SET AS HOME SCREEN  ›</string>
     <string name="bv_plus_tard">LATER</string>
     <string name="ac_inv_meteo">Show weather</string>
     <string name="ac_inv_agenda">Show next event</string>
     <string name="opt_notifs">ALLOW NOTIFICATION ACCESS  ›</string>
     <string name="opt_notifs_note">FOR BADGES AND THE MUSIC PLAYER.</string>
+    <string name="ac_inv_notifs">Notifications</string>
+    <string name="fond_explication">Android will show a plain preview in your theme colour. That\'s expected: confirm it, then pick both the home screen and the lock screen.</string>
+    <string name="fond_annuler">CANCEL</string>
+    <string name="fond_continuer">CONTINUE</string>
 </resources>

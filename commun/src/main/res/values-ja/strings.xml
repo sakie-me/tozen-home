@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="theme_title">テーマ</string>
+    <string name="theme_ink">墨</string>
+    <string name="theme_night">夜</string>
+    <string name="theme_amber">琥珀</string>
+    <string name="theme_paper">紙</string>
+    <string name="theme_question">このテーマを %1$s にも適用しますか？</string>
+    <string name="theme_no">今はしない</string>
+    <string name="theme_yes">適用</string>
+</resources>

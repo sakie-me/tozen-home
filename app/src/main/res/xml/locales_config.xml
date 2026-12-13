@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Langues proposées par Android dans Réglages › Applis › Langue de l'appli. Anglais par défaut. -->
+<!-- Languages offered in Android's Settings › Apps › App language. English by default. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="en" />
     <locale android:name="fr" />

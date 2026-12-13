@@ -26,9 +26,9 @@
     <string name="g_agenda">AGENDA</string>
     <string name="opt_apropos">OVER</string>
     <string name="opt_par">DOOR SAKIE  ·  SAKIE.ME  ›</string>
-    <string name="opt_credits">CODE ONDER LICENTIE POLYFORM NONCOMMERCIAL 1.0.0: VRIJ OM AAN TE PASSEN EN TE DELEN, NOOIT OM TE VERKOPEN. DE NAMEN SAKI EN SAKU, DE KANA EN DE LOGO\'S ZIJN AUTEURSRECHTELIJK BESCHERMD.\nLETTERTYPE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nSAKI HEEFT GEEN TOEGANG TOT INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="opt_credits">CODE ONDER LICENTIE POLYFORM NONCOMMERCIAL 1.0.0: VRIJ OM AAN TE PASSEN EN TE DELEN, NOOIT OM TE VERKOPEN. DE NAAM TOZEN EN DE LOGO\'S ZIJN AUTEURSRECHTELIJK BESCHERMD.\nLETTERTYPE JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN HOME HEEFT GEEN TOEGANG TOT INTERNET.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="confirmer">BEVESTIGEN?</string>
-    <string name="opt_fond_noir">Zwarte achtergrond</string>
+    <string name="opt_fond_noir">Bijpassende achtergrond</string>
     <string name="fond_choix">Achtergrond</string>
     <string name="fond_refus">Android weigerde de achtergrond te wijzigen</string>
     <string name="tuile_wifi">WIFI</string>
@@ -65,7 +65,7 @@
     <string name="p_ouvrir_reglage">Openen in Android-instellingen</string>
     <string name="p_luminosite_parle">Helderheid</string>
     <string name="p_volume_parle">Volume</string>
-    <string name="p_options_parle">Saki-opties</string>
+    <string name="p_options_parle">Tozen-opties</string>
     <string name="p_shizuku_parle">Shizuku gestopt. Shizuku openen</string>
     <string name="p_modifier_panneau">PANEEL BEWERKEN</string>
     <string name="p_panneau">PANEEL</string>
@@ -74,7 +74,7 @@
     <string name="p_ouvrir">OPENEN</string>
     <string name="p_luminosite">HELDERHEID</string>
     <string name="p_volume">VOLUME</string>
-    <string name="p_options">SAKI-OPTIES</string>
+    <string name="p_options">TOZEN-OPTIES</string>
     <string name="p_shizuku">SHIZUKU GESTOPT · TIK OM TE OPENEN</string>
     <string name="p_aide_modif">SLEPEN › VERPLAATSEN  ·  TIKKEN › VERWIJDEREN</string>
     <string name="p_reserve">BESCHIKBAAR  ·  TIKKEN › TOEVOEGEN</string>
@@ -118,7 +118,7 @@
     <string name="m_pas_agenda">Geen agenda-app op deze telefoon</string>
     <string name="m_recherche">ZOEKEN</string>
     <string name="m_copier">TIK OM TE KOPIËREN</string>
-    <string name="m_options_saki">SAKI-OPTIES ›</string>
+    <string name="m_options_saki">TOZEN-OPTIES ›</string>
     <string name="m_contacts">CONTACTEN</string>
     <string name="m_renommer">HERNOEMEN</string>
     <string name="m_numero">NUMMER    #</string>
@@ -155,11 +155,15 @@
     <string name="dep_boutique">Store</string>
     <string name="dep_reglages">Instellingen</string>
     <string name="bv_titre">WELKOM</string>
-    <string name="bv_texte">Om je startscherm te vervangen, heeft Saki toestemming van Android nodig. Al het andere wordt pas gevraagd wanneer je het nodig hebt.</string>
+    <string name="bv_texte">Om je startscherm te vervangen, heeft Tozen\u00A0Home toestemming van Android nodig. Al het andere wordt pas gevraagd wanneer je het nodig hebt.</string>
     <string name="bv_definir">INSTELLEN ALS STARTSCHERM  ›</string>
     <string name="bv_plus_tard">LATER</string>
     <string name="ac_inv_meteo">Weer tonen</string>
     <string name="ac_inv_agenda">Volgende afspraak tonen</string>
     <string name="opt_notifs">TOEGANG TOT MELDINGEN TOESTAAN  ›</string>
     <string name="opt_notifs_note">VOOR DE BADGES EN DE MUZIEKSPELER.</string>
+    <string name="ac_inv_notifs">Meldingen</string>
+    <string name="fond_explication">Android toont een effen voorbeeld in de kleur van je thema. Dat is normaal: bevestig het en kies dan het startscherm en het vergrendelscherm.</string>
+    <string name="fond_annuler">ANNULEREN</string>
+    <string name="fond_continuer">DOORGAAN</string>
 </resources>

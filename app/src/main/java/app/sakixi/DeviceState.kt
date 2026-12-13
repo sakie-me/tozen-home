@@ -20,22 +20,22 @@ import android.telephony.TelephonyManager
 import java.net.Inet4Address
 import java.net.Inet6Address
 
-/** 0 = éteint, 1 = allumé mais rien de connecté, 2 = connecté / actif. */
-data class Etat(
+/** Int states: 0 = off, 1 = on but nothing connected, 2 = connected / active. */
+data class DeviceState(
     val tailscale: Boolean = false,
     val vpn: Boolean = false,
     val bluetooth: Int = 0,
-    val reseau: String = "",      // "5G", "4G+", "4G", "3G", "2G", "" = pas de service
-    val donneesMobiles: Boolean = false,
-    val signal: Int = 0,          // 0 à 4
+    val network: String = "",      // "5G", "4G+", "4G", "3G", "2G", "" = no service
+    val mobileData: Boolean = false,
+    val signal: Int = 0,           // 0 to 4
     val wifi: Int = 0,
 )
 
 /**
- * Lit l'état du téléphone avec les moyens officiels d'Android (aucune lecture de notifications).
- * Tailscale est reconnu à son adresse sur le VPN : 100.64.0.0/10 ou fd7a:115c:a1e0::/48.
+ * Reads phone state through official Android APIs (no notification reading).
+ * Tailscale is recognised by its VPN address: 100.64.0.0/10 or fd7a:115c:a1e0::/48.
  */
-class LecteurEtat(private val ctx: Context, private val changement: (Etat) -> Unit) {
+class DeviceStateReader(private val ctx: Context, private val onChange: (DeviceState) -> Unit) {
 
     private val cm = ctx.getSystemService(ConnectivityManager::class.java)
     private val wm = ctx.getSystemService(WifiManager::class.java)
@@ -44,66 +44,65 @@ class LecteurEtat(private val ctx: Context, private val changement: (Etat) -> Un
     private val main = Handler(Looper.getMainLooper())
 
     private var signal = 0
-    private var reseau = ""
-    private var dernier: Etat? = null
+    private var network = ""
+    private var last: DeviceState? = null
 
-    private val rappelReseau = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(n: Network) = rafraichir()
-        override fun onLost(n: Network) = rafraichir()
-        override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) = rafraichir()
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(n: Network) = refresh()
+        override fun onLost(n: Network) = refresh()
+        override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) = refresh()
     }
 
-    // Un écouteur neuf à chaque démarrage : réutiliser l'ancien après une pause échoue en silence.
-    private fun nouvelEcouteur() = object : TelephonyCallback(),
+    // A new callback on every start: reusing the old one after a pause fails silently.
+    private fun newTelephonyCallback() = object : TelephonyCallback(),
         TelephonyCallback.SignalStrengthsListener, TelephonyCallback.DisplayInfoListener {
         override fun onSignalStrengthsChanged(s: SignalStrength) {
             signal = s.level
-            // Pas encore de type (démarrage sur Wi-Fi) : on le déduit de la mesure du signal elle-même.
-            if (reseau.isEmpty()) reseau = typeDuSignal(s)
-            rafraichir()
+            // No type yet (started on Wi-Fi): infer it from the signal measurement.
+            if (network.isEmpty()) network = typeFromSignal(s)
+            refresh()
         }
         override fun onDisplayInfoChanged(d: TelephonyDisplayInfo) {
-            // Android annonce parfois "inconnu" un instant (sur Wi-Fi surtout) : tant qu'il y a du signal,
-            // on garde le dernier type connu plutôt que de faire disparaître "4G".
-            val n = nomReseau(d)
-            if (n.isNotEmpty() || signal == 0) reseau = n
-            rafraichir()
+            // Android briefly reports "unknown" (mostly on Wi-Fi): keep the last type while there is signal.
+            val n = networkName(d)
+            if (n.isNotEmpty() || signal == 0) network = n
+            refresh()
         }
     }
-    private var rappelTel: TelephonyCallback? = null
-    private var actif = false
+    private var telephonyCallback: TelephonyCallback? = null
+    private var running = false
 
-    // Le Bluetooth ne prévient pas sans autorisation : on regarde toutes les 3 s tant que l'écran est là.
-    private val sondage = object : Runnable {
-        override fun run() { rafraichir(); main.postDelayed(this, 3000) }
+    // Bluetooth sends no updates without permission: poll every 3 s while the screen is up.
+    private val poll = object : Runnable {
+        override fun run() { refresh(); main.postDelayed(this, 3000) }
     }
 
-    fun demarrer() {
-        if (actif) return
-        actif = true
-        val tout = NetworkRequest.Builder()
-            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) // inclure le VPN
+    fun start() {
+        if (running) return
+        running = true
+        val all = NetworkRequest.Builder()
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) // include VPN
             .build()
-        runCatching { cm.registerNetworkCallback(tout, rappelReseau) }
-        tm.signalStrength?.let { ss -> signal = ss.level; if (reseau.isEmpty()) reseau = runCatching { typeDuSignal(ss) }.getOrDefault("") }
-        val r = nouvelEcouteur()
-        rappelTel = r
+        runCatching { cm.registerNetworkCallback(all, networkCallback) }
+        tm.signalStrength?.let { ss -> signal = ss.level; if (network.isEmpty()) network = runCatching { typeFromSignal(ss) }.getOrDefault("") }
+        val r = newTelephonyCallback()
+        telephonyCallback = r
         runCatching { tm.registerTelephonyCallback(ctx.mainExecutor, r) }
-            .onFailure { android.util.Log.w("sakixi", "écoute téléphonie refusée", it) }
-        main.post(sondage)
+            .onFailure { android.util.Log.w("tozen", "telephony callback refused", it) }
+        main.post(poll)
     }
 
-    fun arreter() {
-        if (!actif) return
-        actif = false
-        runCatching { cm.unregisterNetworkCallback(rappelReseau) }
-        rappelTel?.let { r -> runCatching { tm.unregisterTelephonyCallback(r) } }
-        rappelTel = null
-        main.removeCallbacks(sondage)
+    fun stop() {
+        if (!running) return
+        running = false
+        runCatching { cm.unregisterNetworkCallback(networkCallback) }
+        telephonyCallback?.let { r -> runCatching { tm.unregisterTelephonyCallback(r) } }
+        telephonyCallback = null
+        main.removeCallbacks(poll)
     }
 
-    /** Type de réseau d'après la mesure du signal (sans autorisation) : la mesure la plus "haute" présente. */
-    private fun typeDuSignal(s: SignalStrength): String {
+    /** Network type from the signal measurement (no permission needed): the highest one present. */
+    private fun typeFromSignal(s: SignalStrength): String {
         val l = s.cellSignalStrengths
         return when {
             l.any { it is android.telephony.CellSignalStrengthNr } -> "5G"
@@ -114,7 +113,7 @@ class LecteurEtat(private val ctx: Context, private val changement: (Etat) -> Un
         }
     }
 
-    private fun nomReseau(d: TelephonyDisplayInfo): String = when (d.overrideNetworkType) {
+    private fun networkName(d: TelephonyDisplayInfo): String = when (d.overrideNetworkType) {
         TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA,
         TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED -> "5G"
         TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_CA,
@@ -130,7 +129,7 @@ class LecteurEtat(private val ctx: Context, private val changement: (Etat) -> Un
         }
     }
 
-    private fun estTailscale(n: Network): Boolean {
+    private fun isTailscale(n: Network): Boolean {
         val lp = cm.getLinkProperties(n) ?: return false
         return lp.linkAddresses.any { la ->
             when (val a = la.address) {
@@ -143,32 +142,32 @@ class LecteurEtat(private val ctx: Context, private val changement: (Etat) -> Un
         }
     }
 
-    private fun lireBluetooth(): Int {
+    private fun readBluetooth(): Int {
         val a = bt ?: return 0
         if (!a.isEnabled) return 0
         if (ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return 1
-        val connecte = runCatching {
+        val connected = runCatching {
             listOf(BluetoothProfile.A2DP, BluetoothProfile.HEADSET, BluetoothProfile.LE_AUDIO, BluetoothProfile.HEARING_AID)
                 .any { a.getProfileConnectionState(it) == BluetoothProfile.STATE_CONNECTED }
         }.getOrDefault(false)
-        return if (connecte) 2 else 1
+        return if (connected) 2 else 1
     }
 
-    @Suppress("DEPRECATION") // allNetworks : simple et suffisant ici
-    fun rafraichir() {
-        var vpn = false; var ts = false; var wifiCo = false; var mobile = false
+    @Suppress("DEPRECATION") // allNetworks: simple and enough here
+    fun refresh() {
+        var vpn = false; var ts = false; var wifiUp = false; var mobile = false
         for (n in cm.allNetworks) {
             val c = cm.getNetworkCapabilities(n) ?: continue
-            if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) { vpn = true; if (estTailscale(n)) ts = true }
+            if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) { vpn = true; if (isTailscale(n)) ts = true }
             else if (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) wifiCo = true
+                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) wifiUp = true
             else if (c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) mobile = true
         }
-        val e = Etat(
-            tailscale = ts, vpn = vpn, bluetooth = lireBluetooth(),
-            reseau = reseau, donneesMobiles = mobile, signal = signal,
-            wifi = if (wifiCo) 2 else if (wm?.isWifiEnabled == true) 1 else 0,
+        val e = DeviceState(
+            tailscale = ts, vpn = vpn, bluetooth = readBluetooth(),
+            network = network, mobileData = mobile, signal = signal,
+            wifi = if (wifiUp) 2 else if (wm?.isWifiEnabled == true) 1 else 0,
         )
-        if (e != dernier) { dernier = e; main.post { changement(e) } }
+        if (e != last) { last = e; main.post { onChange(e) } }
     }
 }

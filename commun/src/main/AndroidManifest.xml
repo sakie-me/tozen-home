@@ -1,1 +1,20 @@
-<manifest />
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Theme shared between Tozen Home and Tozen Phone: only apps signed with the same key can send it. -->
+    <permission android:name="app.tozen.permission.THEME" android:protectionLevel="signature" />
+    <uses-permission android:name="app.tozen.permission.THEME" />
+    <queries>
+        <package android:name="app.tozen.launcher" />
+        <package android:name="app.tozen.phone" />
+    </queries>
+    <application>
+        <receiver
+            android:name="app.sakixi.ThemeReceiver"
+            android:exported="true"
+            android:permission="app.tozen.permission.THEME">
+            <intent-filter>
+                <action android:name="app.tozen.THEME" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

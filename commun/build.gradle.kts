@@ -1,4 +1,4 @@
-// Code et ressources partagés par le lanceur et SAKIΞ Téléphone : palette, courbe, typo, thème.
+// Code and resources shared by Tozen Home and Tozen Phone: palette, motion curve, typeface, theme.
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")

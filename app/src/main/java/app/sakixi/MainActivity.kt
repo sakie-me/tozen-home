@@ -1,8 +1,5 @@
 package app.sakixi
 
-import android.view.MotionEvent
-import kotlin.math.abs
-
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -18,6 +15,7 @@ import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -33,1000 +31,1017 @@ import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 class MainActivity : Activity() {
-    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.sakixi.TexteSysteme.contexte(base))
-
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(FontScale.wrap(base))
 
     private lateinit var mono: Typeface
-    private lateinit var accueil: Accueil
-    private lateinit var recherche: LinearLayout
-    private lateinit var champ: EditText
-    private lateinit var resultats: LinearLayout
-    private val horloge = Handler(Looper.getMainLooper())
-    private lateinit var lecteur: LecteurEtat
-    private lateinit var pouvoirs: Pouvoirs
+    private lateinit var home: HomeView
+    private lateinit var search: LinearLayout
+    private lateinit var searchField: EditText
+    private lateinit var results: LinearLayout
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var stateReader: DeviceStateReader
+    private lateinit var shell: ShellAccess
 
-    private lateinit var carnet: Carnet
-    private lateinit var edition: LinearLayout
-    private lateinit var titreEdition: TextView
-    private lateinit var voisins: TextView
-    private lateinit var champNom: EditText
-    private lateinit var boutonRetirer: TextView
-    private var enEdition = -1          // index de l'entrée éditée
-    private var retraitArme = false
-    private var saisieNumero = false    // le champ sert à taper un numéro (sinon : un nom)
-    private var saisieDossier = false   // le champ sert à taper le nom du dossier où ranger l'entrée
-    private lateinit var boutonDossier: TextView
-    private lateinit var blocActions: LinearLayout     // RENOMMER … RETIRER
-    private lateinit var boutonFini: TextView   // caché pendant le choix du dossier (ANNULER y suffit)
-    private lateinit var defileDossiers: android.widget.ScrollView
-    private lateinit var blocDossiers: LinearLayout    // le choix du dossier (liste des existants + nouveau)
-    private lateinit var boutonsOrdre: List<TextView>
-    /** Dernière place possible pour l'entrée éditée : dans la liste principale, les dossiers restent en dessous. */
-    /** Paquets qu'on peut ouvrir, relus à chaque retour sur l'accueil. Renvoie true s'ils ont changé. */
-    private var applisLa: Set<String> = emptySet()
-    private fun relireApplisLa(): Boolean {
+    private lateinit var store: EntryStore
+    private lateinit var editor: LinearLayout
+    private lateinit var editTitle: TextView
+    private lateinit var neighbours: TextView
+    private lateinit var nameField: EditText
+    private lateinit var removeButton: TextView
+    private var editing = -1            // index of the edited entry
+    private var removeArmed = false     // REMOVE needs a second tap
+    private var typingNumber = false    // the field takes a position number (otherwise a name)
+    private var typingFolder = false    // the field takes the name of the folder to move the entry into
+    private lateinit var folderButton: TextView
+    private lateinit var actionRows: LinearLayout      // RENAME … REMOVE
+    private lateinit var doneButton: TextView          // hidden while picking a folder (CANCEL is enough)
+    private lateinit var folderScroller: ScrollView
+    private lateinit var folderRows: LinearLayout      // folder picker (existing ones + new)
+    private lateinit var orderButtons: List<TextView>
+    /** Launchable packages, re-read on every return home. Returns true if they changed. */
+    private var installed: Set<String> = emptySet()
+    private fun rereadInstalled(): Boolean {
         val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val n = packageManager.queryIntentActivities(q, 0).map { it.activityInfo.packageName }.toSet()
-        if (n == applisLa) return false
-        applisLa = n; return true
+        if (n == installed) return false
+        installed = n; return true
     }
-    private val dernierePlace get() = if (accueil.dossier == null) liste.count { !it.estDossier } - 1 else liste.size - 1     // RETIRER demande un 2e toucher
-    private var modeAjout = false
-    private var clavierVu = false       // le clavier était ouvert pendant la recherche       // la recherche sert à choisir une appli à ajouter
+    /** Last possible position for the edited entry: in the main list, folders stay below. */
+    private val lastPosition get() = if (home.folder == null) list.count { !it.isFolder } - 1 else list.size - 1
+    private var addMode = false         // the search picks an app to add
+    private var keyboardSeen = false    // the keyboard was open during the search
 
-    private lateinit var reglages: Reglages
-    private lateinit var panneau: Panneau
-    private lateinit var options: Options
+    private lateinit var controls: SystemControls
+    private lateinit var panel: ControlPanel
+    private lateinit var options: OptionsPanel
 
-    // Tant que le panneau est ouvert, on le redessine régulièrement pour suivre les vrais états.
-    private val suiviPanneau = object : Runnable {
-        override fun run() { panneau.invalidate(); horloge.postDelayed(this, 700) }
+    // While the panel is open, redraw it regularly to follow the real states.
+    private val panelRefresh = object : Runnable {
+        override fun run() { panel.invalidate(); handler.postDelayed(this, 700) }
     }
 
-    // ---------------- Transitions (panneau, édition) ----------------
-    // Entrée : fondu + léger zoom depuis l'élément touché. Sortie : plus rapide. Durées sous 250 ms.
-    private fun apparaitre(v: View, px: Float, py: Float, echelle: Float, duree: Long) {
+    // ---------------- Transitions (panel, editor) ----------------
+    // In: fade + slight zoom from the touched element. Out: faster. Under 250 ms.
+    private fun appear(v: View, px: Float, py: Float, scale: Float, duration: Long) {
         v.animate().cancel()
         v.pivotX = px; v.pivotY = py
-        v.alpha = 0f; v.scaleX = echelle; v.scaleY = echelle
+        v.alpha = 0f; v.scaleX = scale; v.scaleY = scale
         v.visibility = View.VISIBLE
-        v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(duree).setInterpolator(COURBE)
-            .setUpdateListener { flouter(v.alpha) }.withEndAction { flouter(0f) }.start()
+        v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(duration).setInterpolator(EASE_OUT)
+            .setUpdateListener { blurHome(v.alpha) }.withEndAction { blurHome(0f) }.start()
     }
-    private fun disparaitre(v: View, echelle: Float, duree: Long) {
+    private fun disappear(v: View, scale: Float, duration: Long) {
         if (v.visibility != View.VISIBLE) return
         v.animate().cancel()
-        v.animate().alpha(0f).scaleX(echelle).scaleY(echelle).setDuration(duree).setInterpolator(COURBE)
-            .setUpdateListener { flouter(v.alpha) }
-            .withEndAction { flouter(0f); v.visibility = View.GONE; v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f }.start()
+        v.animate().alpha(0f).scaleX(scale).scaleY(scale).setDuration(duration).setInterpolator(EASE_OUT)
+            .setUpdateListener { blurHome(v.alpha) }
+            .withEndAction { blurHome(0f); v.visibility = View.GONE; v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f }.start()
     }
     private fun d(v: Float) = v * resources.displayMetrics.density
 
     /**
-     * Pendant une transition, l'accueil se floute au rythme de l'écran qui arrive (comme le Centre de
-     * contrôle d'iOS) : on ne voit jamais deux textes lisibles superposés. Flou retiré dès que c'est fini
-     * (l'écran du dessus est opaque, inutile de faire travailler la carte graphique).
+     * During a transition the home screen blurs with the incoming screen's opacity:
+     * never two readable texts on top of each other. Blur removed when done (the top screen is opaque).
      */
-    private fun flouter(a: Float) {
+    private fun blurHome(a: Float) {
         val r = a * d(16f)
-        accueil.setRenderEffect(if (a <= 0.01f || a >= 0.999f) null
+        home.setRenderEffect(if (a <= 0.01f || a >= 0.999f) null
             else android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP))
     }
 
-    private fun ouvrirPanneau() {
-        // Une seule fois, à la première ouverture du panneau : « appareils à proximité », pour voir si un appareil Bluetooth est connecté.
-        if (!accorde(android.Manifest.permission.BLUETOOTH_CONNECT) && !getSharedPreferences("sakixi", MODE_PRIVATE).getBoolean("bt_demande", false)) {
+    private fun openPanel() {
+        // Once, on first panel open: "nearby devices", to show a connected Bluetooth device.
+        if (!isGranted(android.Manifest.permission.BLUETOOTH_CONNECT) && !getSharedPreferences("sakixi", MODE_PRIVATE).getBoolean("bt_demande", false)) {
             getSharedPreferences("sakixi", MODE_PRIVATE).edit().putBoolean("bt_demande", true).apply()
             requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 1)
         }
-        // Shizuku lancé mais pas encore autorisé : on demande (fenêtre de Shizuku).
-        if (pouvoirs.shizukuTourne && !pouvoirs.autorise) pouvoirs.demanderAutorisation { panneau.invalidate() }
-        reglages.rafraichirLuminosite { panneau.invalidate() }
-        panneau.relire()   // une appli installée ou retirée depuis (Shazam) : les cases suivent
-        // Le panneau se déploie depuis la grille d'état (en haut à droite), là où on a touché.
-        apparaitre(panneau, accueil.width - d(88f), d(92f), 0.92f, 220)
-        horloge.removeCallbacks(suiviPanneau); horloge.post(suiviPanneau)
+        // Shizuku running but not authorised yet: ask (Shizuku's own window).
+        if (shell.shizukuRunning && !shell.granted) shell.requestPermission { panel.invalidate() }
+        controls.refreshBrightness { panel.invalidate() }
+        panel.reload()   // an app installed or removed meanwhile (Shazam): tiles follow
+        // The panel unfolds from the status grid (top right), where it was touched.
+        appear(panel, home.width - d(88f), d(92f), 0.92f, 220)
+        handler.removeCallbacks(panelRefresh); handler.post(panelRefresh)
     }
 
-    private fun fermerPanneau() {
-        if (panneau.modifier) panneau.finirModif()   // fermé en plein MODIFIER : on garde ce qui a été fait
-        panneau.pivotX = accueil.width - d(88f); panneau.pivotY = d(92f)
-        disparaitre(panneau, 0.95f, 150)
-        horloge.removeCallbacks(suiviPanneau)
+    private fun closePanel() {
+        if (panel.isEditing) panel.finishEditing()   // closed mid-EDIT: keep what was done
+        panel.pivotX = home.width - d(88f); panel.pivotY = d(92f)
+        disappear(panel, 0.95f, 150)
+        handler.removeCallbacks(panelRefresh)
     }
 
-    private fun basculer(t: Tuile) {
-        if (t == Tuile.SHAZAM) { ecouterShazam(); return }
-        if (t == Tuile.CALCULATRICE || t == Tuile.MINUTEUR) { ouvrirOutil(t); return }
-        if (!reglages.basculer(t)) {
-            // Pas de Shizuku : on ouvre le volet ou le réglage officiel d'Android.
-            runCatching { startActivity(reglages.pageOfficielle(t, secours = true)) }
+    private fun toggle(t: PanelTile) {
+        if (t == PanelTile.SHAZAM) { startShazam(); return }
+        if (t == PanelTile.CALCULATOR || t == PanelTile.TIMER) { openTool(t); return }
+        if (!controls.toggle(t)) {
+            // No Shizuku: open Android's panel or settings page instead.
+            runCatching { startActivity(controls.settingsIntent(t, fallback = true)) }
         }
-        panneau.invalidate()
+        panel.invalidate()
     }
 
-    /** Cases outils : la calculatrice du téléphone, ou le minuteur de l'horloge d'Android. */
-    private fun ouvrirOutil(t: Tuile) {
-        if (t == Tuile.CALCULATRICE) {
-            // La calculatrice déclarée comme telle ; à défaut, une appli dont le paquet contient « calc ».
-            val paquet = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR), 0)
-                .firstOrNull()?.activityInfo?.packageName ?: applis.firstOrNull { "calc" in it.paquet }?.paquet
-            if (paquet != null) lancer(paquet) else manque(getString(R.string.m_pas_calc))
+    /** Tool tiles: the phone's calculator, or the timer of Android's clock. */
+    private fun openTool(t: PanelTile) {
+        if (t == PanelTile.CALCULATOR) {
+            // The app declared as calculator; otherwise one whose package contains "calc".
+            val pkg = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR), 0)
+                .firstOrNull()?.activityInfo?.packageName ?: apps.firstOrNull { "calc" in it.pkg }?.pkg
+            if (pkg != null) launch(pkg) else toast(getString(R.string.m_pas_calc))
             return
         }
-        ouvrirOu(Intent(android.provider.AlarmClock.ACTION_SET_TIMER).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false),
+        openOrSay(Intent(android.provider.AlarmClock.ACTION_SET_TIMER).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false),
             getString(R.string.m_pas_minuteur))
     }
 
-    // Principe : le moins de dépendances. On demande à Android « une horloge », « un agenda »,
-    // et c'est l'appli choisie par la personne qui répond. Si personne ne répond : on le dit, jamais d'échec muet.
-    private fun ouvrirOu(i: Intent, siRien: String) {
-        runCatching { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { manque(siRien) }
+    // Fewest dependencies: ask Android for "a clock", "a calendar", and the person's chosen app answers.
+    // If nothing answers, say so: never a silent failure.
+    private fun openOrSay(i: Intent, ifNothing: String) {
+        runCatching { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { toast(ifNothing) }
     }
-    private fun manque(texte: String) = android.widget.Toast.makeText(this, texte, android.widget.Toast.LENGTH_SHORT).show()
+    private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
 
-    /** Tuile SHAZAM : Shazam s'ouvre et écoute tout de suite. Sinon, on ouvre Shazam tout court. */
-    private fun ecouterShazam() {
-        val ecoute = Intent("com.shazam.android.intent.actions.START_TAGGING")
+    /** SHAZAM tile: Shazam opens and listens at once. Otherwise just open Shazam. */
+    private fun startShazam() {
+        val listen = Intent("com.shazam.android.intent.actions.START_TAGGING")
             .setPackage("com.shazam.android").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { startActivity(ecoute) }.onFailure { lancer("com.shazam.android") }
+        runCatching { startActivity(listen) }.onFailure { launch("com.shazam.android") }
     }
 
-    /** Une appli lançable du téléphone, pour la recherche. */
-    private class Appli(val nom: String, val paquet: String, val cle: String)
-    private var applis: List<Appli> = emptyList()
-    private var trouvees: List<Appli> = emptyList()
+    /** A launchable app, for the search. */
+    private class App(val name: String, val pkg: String, val key: String)
+    private var apps: List<App> = emptyList()
+    private var matches: List<App> = emptyList()
 
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
 
-    override fun onCreate(etat: Bundle?) {
-        super.onCreate(etat)
+    override fun onCreate(saved: Bundle?) {
+        super.onCreate(saved)
+        Palette.applyToWindow(this)   // window background and system bars from the theme
+        ThemeSync.track(this)         // remembers this screen's theme (see Palette.isStale)
         mono = Typeface.createFromAsset(assets, "mono.ttf")
-        val monoLeger = Typeface.createFromAsset(assets, "mono-light.ttf")
+        val monoLight = Typeface.createFromAsset(assets, "mono-light.ttf")
 
-        carnet = Carnet(this)
-        relireApplisLa()
-        accueil = Accueil(
-            this, carnet.liste, mono, monoLeger,
-            presente = { it.estDossier || it.paquet in applisLa },
-            lancer = { lancer(it.paquet) },
-            ouvrirRecherche = { ouvrirRecherche() },
-            ouvrirTailscale = { lancer("com.tailscale.ipn") },
-            shizukuTourne = { ::pouvoirs.isInitialized && pouvoirs.shizukuTourne },
-            ouvrirShizuku = { lancer("moe.shizuku.privileged.api") },
-            toucherGrille = { ouvrirPanneau() },
-            ouvrirMeteo = { lancer("org.breezyweather") },
-            editer = { ouvrirEdition(it) },
-            ajouter = { ouvrirRecherche(ajout = true) },
+        store = EntryStore(this)
+        rereadInstalled()
+        home = HomeView(
+            this, store.list, mono, monoLight,
+            isInstalled = { it.isFolder || it.pkg in installed },
+            onLaunch = { launch(it.pkg) },
+            onOpenSearch = { openSearch() },
+            onOpenTailscale = { launch("com.tailscale.ipn") },
+            isShizukuRunning = { ::shell.isInitialized && shell.shizukuRunning },
+            onOpenShizuku = { launch("moe.shizuku.privileged.api") },
+            onStatusGridTap = { openPanel() },
+            onOpenWeather = { launch("org.breezyweather") },
+            onEdit = { openEditor(it) },
+            onAdd = { openSearch(add = true) },
         )
-        pouvoirs = Pouvoirs(this)
-        accueil.surLecture = { when (it) { 0 -> Notifs.lectureOuPause(); 1 -> Notifs.suivant(); else -> Notifs.lecture?.let { l -> lancer(l.paquet) } } }
-        accueil.ouvrirHorloge = {
-            ouvrirOu(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS), getString(R.string.m_pas_horloge))
+        shell = ShellAccess(this)
+        home.onPlayerTap = { when (it) { 0 -> Notifications.playPause(); 1 -> Notifications.next(); else -> Notifications.nowPlaying?.let { p -> launch(p.pkg) } } }
+        home.onOpenClock = {
+            openOrSay(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS), getString(R.string.m_pas_horloge))
         }
-        accueil.ouvrirAgenda = {
-            val maintenant = android.net.Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis())
-            // Les applis qui se déclarent « agenda » (une demande « voir une date » attirait aussi des lecteurs de fichiers).
-            val agenda = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
-            if (agenda.resolveActivity(packageManager) != null) ouvrirOu(agenda, "")
-            else ouvrirOu(Intent(Intent.ACTION_VIEW, maintenant), getString(R.string.m_pas_agenda))
+        home.onOpenCalendar = {
+            val now = android.net.Uri.parse("content://com.android.calendar/time/" + System.currentTimeMillis())
+            // Apps declaring themselves as calendar (a "view a date" request also caught file viewers).
+            val calendar = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR)
+            if (calendar.resolveActivity(packageManager) != null) openOrSay(calendar, "")
+            else openOrSay(Intent(Intent.ACTION_VIEW, now), getString(R.string.m_pas_agenda))
         }
-        accueil.ouvrirRendezVous = { r ->
-            val vue = android.content.Intent(android.content.Intent.ACTION_VIEW,
-                android.content.ContentUris.withAppendedId(android.provider.CalendarContract.Events.CONTENT_URI, r.id))
-                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, r.debut)
-                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, r.fin)
-            ouvrirOu(vue, getString(R.string.m_pas_agenda))
+        home.onOpenEvent = { ev ->
+            val view = Intent(Intent.ACTION_VIEW,
+                android.content.ContentUris.withAppendedId(android.provider.CalendarContract.Events.CONTENT_URI, ev.id))
+                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, ev.start)
+                .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, ev.end)
+            openOrSay(view, getString(R.string.m_pas_agenda))
         }
-        Notifs.surChangement = { accueil.badges = Notifs.badges; accueil.lecture = if (Choix.lecteur(this)) Notifs.lecture else null }
-        // Shizuku qui démarre ou s'arrête : l'alerte de relance apparaît ou disparaît aussitôt.
-        rikka.shizuku.Shizuku.addBinderReceivedListenerSticky { accueil.post { accueil.invalidate(); panneau.invalidate() } }
-        rikka.shizuku.Shizuku.addBinderDeadListener { accueil.post { accueil.invalidate(); panneau.invalidate() } }
-        reglages = Reglages(this, pouvoirs)
-        panneau = Panneau(
-            this, reglages, mono,
-            // Shizuku pas installé : aucune alerte (même règle que Shazam et Breezy : absent = invisible).
-            shizukuOk = { pouvoirs.autorise || !accueil.shizukuLa },
-            basculer = { t -> basculer(t) },
-            ouvrirReglage = { t ->
-                if (t == Tuile.SHAZAM) lancer("com.shazam.android")   // appui long : Shazam, sans écouter
-                else if (t == Tuile.CALCULATRICE || t == Tuile.MINUTEUR) ouvrirOutil(t)
-                else runCatching { startActivity(reglages.pageOfficielle(t, secours = false)) }
+        Notifications.onChange = { home.badges = Notifications.badges; home.nowPlaying = if (UserPrefs.player(this)) Notifications.nowPlaying else null }
+        // Shizuku starting or stopping: the restart alert appears or goes at once.
+        rikka.shizuku.Shizuku.addBinderReceivedListenerSticky { home.post { home.invalidate(); panel.invalidate() } }
+        rikka.shizuku.Shizuku.addBinderDeadListener { home.post { home.invalidate(); panel.invalidate() } }
+        controls = SystemControls(this, shell)
+        panel = ControlPanel(
+            this, controls, mono,
+            // Shizuku not installed: no alert (same rule as Shazam and Breezy: missing = invisible).
+            isShizukuReady = { shell.granted || !home.shizukuInstalled },
+            onToggle = { t -> toggle(t) },
+            onOpenSetting = { t ->
+                if (t == PanelTile.SHAZAM) launch("com.shazam.android")   // long press: Shazam, without listening
+                else if (t == PanelTile.CALCULATOR || t == PanelTile.TIMER) openTool(t)
+                else runCatching { startActivity(controls.settingsIntent(t, fallback = false)) }
             },
-            ouvrirShizuku = { lancer("moe.shizuku.privileged.api") },
-            fermer = { fermerPanneau() },
+            onOpenShizuku = { launch("moe.shizuku.privileged.api") },
+            onClose = { closePanel() },
         ).apply { visibility = View.GONE }
-        lecteur = LecteurEtat(this) { accueil.etat = it }
+        stateReader = DeviceStateReader(this) { home.deviceState = it }
 
-        val racine = FrameLayout(this)
-        racine.addView(accueil)
-        racine.addView(construireRecherche())
-        racine.addView(construireEdition())
-        racine.addView(panneau)
-        options = Options(this, mono, monoLeger, fermerDemande = { options.fermer() }, change = { appliquerChoix() })
-        racine.addView(options)
-        masquerLeCouvert(racine, listOf(recherche, edition, panneau, options))   // lecteur d'écran : rien sous la couche du dessus
-        accueil.ouvrirOptions = { if (recherche.visibility != View.VISIBLE && edition.visibility != View.VISIBLE) options.ouvrir() }
-        panneau.ouvrirOptions = { fermerPanneau(); options.ouvrir() }
-        setContentView(racine)
-        accueil.surInvite = { quoi -> if (quoi == 0) demanderAcces(PERM_METEO, 2) else demanderAcces(PERM_AGENDA, 3) }
-        bienvenue(racine)
-        appliquerChoix()
+        val root = FrameLayout(this)
+        root.addView(home)
+        root.addView(buildSearch())
+        root.addView(buildEditor())
+        root.addView(panel)
+        options = OptionsPanel(this, mono, monoLight, onCloseRequest = { options.close() }, onChange = { applyPrefs() })
+        root.addView(options)
+        hideCovered(root, listOf(search, editor, panel, options))   // screen reader: nothing under the top layer
+        home.onOpenOptions = { if (search.visibility != View.VISIBLE && editor.visibility != View.VISIBLE) options.open() }
+        panel.onOpenOptions = { closePanel(); options.open() }
+        // OPTIONS reopened at the same place after a theme change, or when Android rebuilt the screen
+        // (the matching wallpaper changes system colours, which restarts apps).
+        val optionsY = if (ThemeOptions.reopenAt >= 0) ThemeOptions.reopenAt else saved?.getInt("options_y", -1) ?: -1
+        ThemeOptions.reopenAt = -1
+        if (optionsY >= 0) options.open(optionsY, instant = true)
+        ThemeOptions.offerIfNeeded(this, mono, monoLight)
+        setContentView(root)
+        home.onInviteTap = { which ->
+            when (which) {
+                0 -> requestAccess(PERM_WEATHER, 2)
+                1 -> requestAccess(PERM_CALENDAR, 3)
+                else -> Notifications.openAccessSettings(this)
+            }
+        }
+        welcome(root)
+        applyPrefs()
 
-        // Pas de barre d'état Android sur l'accueil. Un glissé du haut la fait revenir un instant.
+        // No Android status bar on the home screen. A swipe from the top brings it back briefly.
         window.insetsController?.let {
             it.hide(WindowInsets.Type.statusBars())
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        // Retour : ferme la recherche ; sur l'accueil, ne fait rien.
-        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { retour() }
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
     }
 
-    /** Geste "accueil" alors qu'on est déjà sur SAKIΞ : retour à l'état de départ (sans toucher à une édition en cours). */
-    override fun onNewIntent(i: android.content.Intent) {
+    /** Home gesture while already home: back to the start state (an edit in progress is left alone). */
+    override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
-        if (i.hasCategory(android.content.Intent.CATEGORY_HOME)) {
-            if (panneau.visibility == View.VISIBLE) fermerPanneau()
-            if (options.ouvert) options.fermer()
-            if (recherche.visibility == View.VISIBLE) fermerRecherche()
-            if (edition.visibility != View.VISIBLE) accueil.fermerDossier()
+        if (i.hasCategory(Intent.CATEGORY_HOME)) {
+            if (panel.visibility == View.VISIBLE) closePanel()
+            if (options.isOpen) options.close()
+            if (search.visibility == View.VISIBLE) closeSearch()
+            if (editor.visibility != View.VISIBLE) home.closeFolder()
         }
     }
 
-    /** Le "Retour" de SAKIΞ : ferme ce qui est ouvert, dans l'ordre. Sur l'accueil, ne fait rien. */
-    private fun retour() {
-        if (panneau.visibility == View.VISIBLE && panneau.modifier) panneau.finirModif()   // Retour : sortir de MODIFIER d'abord
-        else if (panneau.visibility == View.VISIBLE) fermerPanneau()
-        else if (options.ouvert) options.fermer()
-        else if (edition.visibility == View.VISIBLE && choixDossierOuvert) fermerChoixDossier()
-        else if (edition.visibility == View.VISIBLE) fermerEdition()
-        else if (recherche.visibility == View.VISIBLE) fermerRecherche()
-        else if (accueil.dossier != null) accueil.fermerDossier()
+    /** Back: closes what is open, in order. On the home screen, does nothing. */
+    private fun back() {
+        if (panel.visibility == View.VISIBLE && panel.isEditing) panel.finishEditing()   // leave EDIT first
+        else if (panel.visibility == View.VISIBLE) closePanel()
+        else if (options.isOpen) options.close()
+        else if (editor.visibility == View.VISIBLE && folderPickerOpen) closeFolderPicker()
+        else if (editor.visibility == View.VISIBLE) closeEditor()
+        else if (search.visibility == View.VISIBLE) closeSearch()
+        else if (home.folder != null) home.closeFolder()
     }
 
-    // ---------------- Navigation par boutons : SAKIΞ apporte son propre geste Retour ----------------
-    // SAKIΞ se pilote aux gestes, pas aux boutons. Si Android est réglé sur
-    // les boutons, SAKIΞ masque la barre de boutons sur son écran (un glissé du bas la fait revenir un
-    // instant) et offre le même geste que celui d'Android : du bord gauche ou droit vers le milieu = Retour.
-    // En mode gestes d'Android, rien de tout ça : c'est Android qui gère.
-    private var boutons = false
-    private var bordDepart = 0     // -1 = bord gauche, +1 = bord droit, 0 = pas un geste de bord
-    private var bordX = 0f; private var bordY = 0f
+    // ---------------- Button navigation: Tozen brings its own back gesture ----------------
+    // When Android uses buttons, the button bar is hidden on this screen (a swipe from the bottom brings it back)
+    // and the edge swipe works as in gesture mode: left or right edge towards the middle = back.
+    // In Android's gesture mode, none of this: Android handles it.
+    private var buttonNav = false
+    private var edgeStart = 0     // -1 = left edge, +1 = right edge, 0 = not an edge gesture
+    private var edgeX = 0f; private var edgeY = 0f
 
-    private fun lireModeNavigation() {
-        // 0 = trois boutons, 1 = deux boutons, 2 = gestes (réglage système, lisible par toute appli).
-        boutons = runCatching { android.provider.Settings.Secure.getInt(contentResolver, "navigation_mode") != 2 }.getOrDefault(false)
+    private fun readNavigationMode() {
+        // 0 = three buttons, 1 = two buttons, 2 = gestures (system setting, readable by any app).
+        buttonNav = runCatching { android.provider.Settings.Secure.getInt(contentResolver, "navigation_mode") != 2 }.getOrDefault(false)
         window.insetsController?.let {
-            if (boutons) it.hide(WindowInsets.Type.navigationBars()) else it.show(WindowInsets.Type.navigationBars())
+            if (buttonNav) it.hide(WindowInsets.Type.navigationBars()) else it.show(WindowInsets.Type.navigationBars())
         }
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        if (!boutons) return super.dispatchTouchEvent(e)
-        val largeurBord = d(22f)
+        if (!buttonNav) return super.dispatchTouchEvent(e)
+        val edgeWidth = d(22f)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                bordDepart = when { e.x < largeurBord -> -1; e.x > window.decorView.width - largeurBord -> 1; else -> 0 }
-                bordX = e.x; bordY = e.y
+                edgeStart = when { e.x < edgeWidth -> -1; e.x > window.decorView.width - edgeWidth -> 1; else -> 0 }
+                edgeX = e.x; edgeY = e.y
             }
-            MotionEvent.ACTION_MOVE -> if (bordDepart != 0) {
-                val versLeMilieu = (e.x - bordX) * -bordDepart   // positif = on s'éloigne du bord
-                if (versLeMilieu > d(64f) && versLeMilieu > abs(e.y - bordY) * 1.5f) {
-                    bordDepart = 0
-                    // Le geste est pour nous : on annule ce qu'il faisait dans l'écran en dessous.
-                    val annule = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
-                    super.dispatchTouchEvent(annule); annule.recycle()
+            MotionEvent.ACTION_MOVE -> if (edgeStart != 0) {
+                val inward = (e.x - edgeX) * -edgeStart   // positive = moving away from the edge
+                if (inward > d(64f) && inward > abs(e.y - edgeY) * 1.5f) {
+                    edgeStart = 0
+                    // The gesture is ours: cancel what it was doing in the view below.
+                    val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel); cancel.recycle()
                     window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.SEGMENT_TICK)
-                    retour()
-                    ignorerJusquAuLever = true
+                    back()
+                    ignoreUntilUp = true
                     return true
                 }
             }
         }
-        if (ignorerJusquAuLever) {
-            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) ignorerJusquAuLever = false
+        if (ignoreUntilUp) {
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) ignoreUntilUp = false
             return true
         }
         return super.dispatchTouchEvent(e)
     }
-    private var ignorerJusquAuLever = false
+    private var ignoreUntilUp = false
+
+    override fun onDestroy() { ThemeOptions.forgetDialog(this); ThemeSync.forget(this); super.onDestroy() }
+
+    override fun onSaveInstanceState(b: Bundle) {
+        super.onSaveInstanceState(b)
+        if (::options.isInitialized && options.isOpen) b.putInt("options_y", options.position)
+    }
 
     override fun onResume() {
         super.onResume()
-        fermerRecherche()
-        vibrations(window.decorView, Choix.vibrations(this))
-        if (rouvrirRecherche) { rouvrirRecherche = false; horloge.post { ouvrirRecherche() } }
-        lireModeNavigation()   // le réglage a pu changer pendant qu'on était ailleurs
-        // Retour d'une appli : on revient à la liste principale, pas au dossier.
-        if (edition.visibility != View.VISIBLE) accueil.fermerDossier(anime = false)   // retour d'une appli : pas de glissé
-        // Liste envoyée depuis le PC pendant qu'on était ailleurs ?
-        val applisChangees = relireApplisLa()
-        if (carnet.relireSiChange()) { fermerEdition(); accueil.listeChangee(0) }   // nouvelle liste : tambour et liste recalés en haut
-        else if (applisChangees) { fermerEdition(); accueil.listeChangee() }   // appli installée ou retirée : la liste suit
-        // Aide-mémoire pour le PC (applis.txt), mis à jour en tâche de fond.
+        // Theme changed (here or in the other app): rebuild with the new palette.
+        if (Palette.isStale(this)) { recreate(); return }
+        if (options.isOpen) options.refresh()   // back from Android's wallpaper screen
+        closeSearch()
+        setHaptics(window.decorView, UserPrefs.vibrations(this))
+        if (reopenSearch) { reopenSearch = false; handler.post { openSearch() } }
+        readNavigationMode()   // may have changed while away
+        // Back from an app: main list, not the folder, no slide.
+        if (editor.visibility != View.VISIBLE) home.closeFolder(animate = false)
+        // List sent from the PC while away?
+        val appsChanged = rereadInstalled()
+        if (store.rereadIfChanged()) { closeEditor(); home.listChanged(0) }   // new list: drum and list back to the top
+        else if (appsChanged) { closeEditor(); home.listChanged() }           // app installed or removed: the list follows
+        // App list for the PC (applis.txt), updated in the background.
         Thread {
             val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val l = packageManager.queryIntentActivities(q, 0)
                 .filter { it.activityInfo.packageName != packageName }
                 .map { it.loadLabel(packageManager).toString() to it.activityInfo.packageName }
-                .distinctBy { it.second }.sortedBy { sansAccents(it.first) }
-            carnet.ecrireApplis(l)
+                .distinctBy { it.second }.sortedBy { stripAccents(it.first) }
+            store.writeAppList(l)
         }.start()
-        tic()
-        lecteur.demarrer()
-        horloge.removeCallbacks(meteoR); horloge.post(meteoR)
-        horloge.removeCallbacks(agendaR); horloge.post(agendaR)
-        Notifs.demarrer(this)
-        accueil.badges = Notifs.badges; accueil.lecture = if (Choix.lecteur(this)) Notifs.lecture else null
-        // Breezy installé ou retiré pendant l'absence : la ligne météo apparaît ou disparaît, le reste suit.
-        if (!Choix.meteoVisible(this)) accueil.meteo = null
-        accueil.choixHaut(Choix.meteoVisible(this), Choix.agenda(this), Choix.lecteur(this))
-        majInvites()
-        accueil.tailscaleLa = packageManager.getLaunchIntentForPackage("com.tailscale.ipn") != null
-        accueil.shizukuLa = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null
-        // Shizuku relancé depuis la dernière fois : on lui redemande l'accès (il ne le renvoie pas de lui-même).
-        if (!pouvoirs.shizukuTourne) runCatching { rikka.shizuku.ShizukuProvider.requestBinderForNonProviderProcess(this) }
-        if (panneau.visibility == View.VISIBLE) { horloge.removeCallbacks(suiviPanneau); horloge.post(suiviPanneau) }
+        tick()
+        stateReader.start()
+        handler.removeCallbacks(weatherRefresh); handler.post(weatherRefresh)
+        handler.removeCallbacks(calendarRefresh); handler.post(calendarRefresh)
+        Notifications.start(this)
+        home.badges = Notifications.badges; home.nowPlaying = if (UserPrefs.player(this)) Notifications.nowPlaying else null
+        // Breezy installed or removed while away: the weather line appears or goes, the rest follows.
+        if (!UserPrefs.weatherVisible(this)) home.weather = null
+        home.setTopRows(UserPrefs.weatherVisible(this), UserPrefs.calendar(this), UserPrefs.player(this))
+        updateInvites()
+        home.tailscaleInstalled = packageManager.getLaunchIntentForPackage("com.tailscale.ipn") != null
+        home.shizukuInstalled = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null
+        // Shizuku restarted since last time: ask for its binder again (it does not send it on its own).
+        if (!shell.shizukuRunning) runCatching { rikka.shizuku.ShizukuProvider.requestBinderForNonProviderProcess(this) }
+        if (panel.visibility == View.VISIBLE) { handler.removeCallbacks(panelRefresh); handler.post(panelRefresh) }
     }
 
-    // Aucune demande d'autorisation au démarrage : un seul écran de bienvenue tant que Saki
-    // n'est pas l'écran d'accueil, puis chaque accès est demandé au moment où on touche ce qui en a besoin.
-    private val PERM_METEO = "org.breezyweather.READ_PROVIDER"
-    private val PERM_AGENDA = android.Manifest.permission.READ_CALENDAR
-    private fun accorde(p: String) = checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    // No permission request at startup: one welcome screen while Tozen Home is not the home app,
+    // then each access is asked when the thing needing it is tapped.
+    private val PERM_WEATHER = "org.breezyweather.READ_PROVIDER"
+    private val PERM_CALENDAR = android.Manifest.permission.READ_CALENDAR
+    private fun isGranted(p: String) = checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
-    /** Les invitations « Afficher la météo / le prochain rendez-vous » tant que l'accès manque. */
-    private fun majInvites() {
-        accueil.inviteMeteo = if (Choix.meteoVisible(this) && !accorde(PERM_METEO)) getString(R.string.ac_inv_meteo) else null
-        accueil.inviteAgenda = if (Choix.agenda(this) && !accorde(PERM_AGENDA)) getString(R.string.ac_inv_agenda) else null
-        accueil.invalidate()
+    /** "Show weather / next event / notifications" invites while the access is missing. */
+    private fun updateInvites() {
+        home.weatherInvite = if (UserPrefs.weatherVisible(this) && !isGranted(PERM_WEATHER)) getString(R.string.ac_inv_meteo) else null
+        home.calendarInvite = if (UserPrefs.calendar(this) && !isGranted(PERM_CALENDAR)) getString(R.string.ac_inv_agenda) else null
+        home.notificationsInvite = if (!Notifications.isGranted(this)) getString(R.string.ac_inv_notifs) else null
+        home.invalidate()
     }
 
-    /** Demande l'accès ; s'il a été refusé pour de bon, Android ne repose plus la question : on ouvre la fiche de Saki. */
-    private fun demanderAcces(p: String, code: Int) {
+    /** Asks for the access; once refused for good Android no longer asks, so open the app's settings page. */
+    private fun requestAccess(p: String, code: Int) {
         if (getSharedPreferences("sakixi", MODE_PRIVATE).getBoolean("refus_$p", false))
-            runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 android.net.Uri.fromParts("package", packageName, null))) }
         else requestPermissions(arrayOf(p), code)
     }
 
-    /** Écran de bienvenue : une phrase et un bouton, montré une seule fois, et seulement si Saki n'est pas l'accueil. */
-    private fun bienvenue(racine: FrameLayout) {
+    /** Welcome screen: one sentence and a button, shown once, only if Tozen Home is not the home app. */
+    private fun welcome(root: FrameLayout) {
         val prefs = getSharedPreferences("sakixi", MODE_PRIVATE)
         val roles = getSystemService(android.app.role.RoleManager::class.java)
         if (prefs.getBoolean("bienvenue_vue", false) || roles == null || roles.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) return
         prefs.edit().putBoolean("bienvenue_vue", true).apply()
         val dp = { v: Float -> d(v).toInt() }
-        val monoLeger = Typeface.createFromAsset(assets, "mono-light.ttf")
-        lateinit var ecran: LinearLayout
-        val lien = { t: String, couleur: Int, faire: () -> Unit -> TextView(this).apply {
-            text = t; typeface = mono; textSize = 12f; letterSpacing = 0.12f; setTextColor(couleur)
+        val monoLight = Typeface.createFromAsset(assets, "mono-light.ttf")
+        lateinit var screen: LinearLayout
+        val link = { t: String, colour: Int, run: () -> Unit -> TextView(this).apply {
+            text = t; typeface = mono; textSize = 12f; letterSpacing = 0.12f; setTextColor(colour)
             setPadding(0, dp(14f), 0, dp(14f))
-            setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.SEGMENT_TICK); faire() }
+            setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.SEGMENT_TICK); run() }
         } }
-        ecran = LinearLayout(this).apply {
+        screen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Couleurs.FOND); isClickable = true
+            setBackgroundColor(Palette.BACKGROUND); isClickable = true
             setPadding(dp(28f), dp(72f), dp(28f), dp(48f))
-            addView(TextView(this@MainActivity).apply { text = getString(R.string.bv_titre); typeface = mono; textSize = 15f; letterSpacing = 0.08f; setTextColor(Couleurs.BLANC) })
-            addView(View(this@MainActivity).apply { setBackgroundColor(Couleurs.LAQUE) }, LinearLayout.LayoutParams(dp(28f), dp(2f)).apply { topMargin = dp(2f) })
+            addView(TextView(this@MainActivity).apply { text = getString(R.string.bv_titre); typeface = mono; textSize = 15f; letterSpacing = 0.08f; setTextColor(Palette.TEXT) })
+            addView(View(this@MainActivity).apply { setBackgroundColor(Palette.ACCENT_LINE) }, LinearLayout.LayoutParams(dp(28f), dp(2f)).apply { topMargin = dp(2f) })
             addView(TextView(this@MainActivity).apply {
-                text = getString(R.string.bv_texte); typeface = monoLeger; textSize = 18f; setTextColor(Couleurs.BLANC)
+                text = getString(R.string.bv_texte); typeface = monoLight; textSize = 18f; setTextColor(Palette.TEXT)
                 setLineSpacing(0f, 1.3f); setPadding(0, dp(32f), 0, dp(24f))
             })
-            addView(lien(getString(R.string.bv_definir), Couleurs.SELECTION) {
-                // « ForResult » obligatoire : sans lui, Android ne sait pas qui demande et refuse en silence.
+            addView(link(getString(R.string.bv_definir), Palette.ACCENT) {
+                // ForResult is required: without it Android does not know who asks and silently refuses.
                 @Suppress("DEPRECATION") runCatching { startActivityForResult(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), 5) }
-                (ecran.parent as? FrameLayout)?.removeView(ecran)
+                (screen.parent as? FrameLayout)?.removeView(screen)
             })
-            addView(lien(getString(R.string.bv_plus_tard), Couleurs.GRIS) { (ecran.parent as? FrameLayout)?.removeView(ecran) })
+            addView(link(getString(R.string.bv_plus_tard), Palette.TEXT_SECONDARY) { (screen.parent as? FrameLayout)?.removeView(screen) })
         }
-        racine.addView(ecran)
+        root.addView(screen)
     }
 
     override fun onPause() {
         super.onPause()
-        horloge.removeCallbacksAndMessages(null)
-        lecteur.arreter()
-        Notifs.arreter()
+        handler.removeCallbacksAndMessages(null)
+        stateReader.stop()
+        Notifications.stop()
     }
 
-    private val ticR = Runnable { tic() }
+    private val tickRunnable = Runnable { tick() }
 
-    /** Météo : relue au retour sur l'accueil, puis toutes les 10 minutes (Breezy se met à jour de lui-même). */
-    /** Prochain rendez-vous : relu au retour sur l'accueil, puis chaque minute (un rendez-vous qui commence ou finit). */
-    private val agendaR: Runnable = object : Runnable {
+    /** Next event: re-read on return home, then every minute (an event starting or ending). */
+    private val calendarRefresh: Runnable = object : Runnable {
         override fun run() {
-            if (Choix.agenda(this@MainActivity) && checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED)
-                Thread { val r = LecteurAgenda.lire(this@MainActivity); accueil.post { if (Choix.agenda(this@MainActivity)) { accueil.rendezVous = r; accueil.invalidate() } } }.start()
-            horloge.postDelayed(this, 60_000L)
+            if (UserPrefs.calendar(this@MainActivity) && isGranted(PERM_CALENDAR))
+                Thread { val ev = CalendarReader.read(this@MainActivity); home.post { if (UserPrefs.calendar(this@MainActivity)) { home.nextEvent = ev; home.invalidate() } } }.start()
+            handler.postDelayed(this, 60_000L)
         }
     }
 
-    private val meteoR: Runnable = object : Runnable {
+    /** Weather: re-read on return home, then every 10 minutes (Breezy updates itself). */
+    private val weatherRefresh: Runnable = object : Runnable {
         override fun run() {
-            if (Choix.meteoVisible(this@MainActivity) && checkSelfPermission("org.breezyweather.READ_PROVIDER") == android.content.pm.PackageManager.PERMISSION_GRANTED)
-                Thread { val m = LecteurMeteo.lire(this@MainActivity); accueil.post { if (Choix.meteoVisible(this@MainActivity)) { accueil.meteo = m; accueil.invalidate() } } }.start()
-            horloge.postDelayed(this, 10 * 60_000L)
+            if (UserPrefs.weatherVisible(this@MainActivity) && isGranted(PERM_WEATHER))
+                Thread { val w = WeatherReader.read(this@MainActivity); home.post { if (UserPrefs.weatherVisible(this@MainActivity)) { home.weather = w; home.invalidate() } } }.start()
+            handler.postDelayed(this, 10 * 60_000L)
         }
     }
 
-    /** Options changées (ou au démarrage) : tout s'applique aussitôt. */
-    private fun appliquerChoix() {
-        tic()
-        if (!Choix.meteoVisible(this)) accueil.meteo = null
-        else if (checkSelfPermission("org.breezyweather.READ_PROVIDER") == android.content.pm.PackageManager.PERMISSION_GRANTED)
-            Thread { val m = LecteurMeteo.lire(this); accueil.post { if (Choix.meteoVisible(this@MainActivity)) { accueil.meteo = m; accueil.invalidate() } } }.start()
-        if (!Choix.agenda(this)) accueil.rendezVous = null
-        else if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED)
-            Thread { val r = LecteurAgenda.lire(this); accueil.post { if (Choix.agenda(this@MainActivity)) { accueil.rendezVous = r; accueil.invalidate() } } }.start()
-        accueil.lecture = if (Choix.lecteur(this)) Notifs.lecture else null
-        accueil.choixHaut(Choix.meteoVisible(this), Choix.agenda(this), Choix.lecteur(this))
-        majInvites()
-        vibrations(window.decorView, Choix.vibrations(this))
-        accueil.invalidate()
+    /** Options changed (or startup): everything applies at once. */
+    private fun applyPrefs() {
+        tick()
+        if (!UserPrefs.weatherVisible(this)) home.weather = null
+        else if (isGranted(PERM_WEATHER))
+            Thread { val w = WeatherReader.read(this); home.post { if (UserPrefs.weatherVisible(this@MainActivity)) { home.weather = w; home.invalidate() } } }.start()
+        if (!UserPrefs.calendar(this)) home.nextEvent = null
+        else if (isGranted(PERM_CALENDAR))
+            Thread { val ev = CalendarReader.read(this); home.post { if (UserPrefs.calendar(this@MainActivity)) { home.nextEvent = ev; home.invalidate() } } }.start()
+        home.nowPlaying = if (UserPrefs.player(this)) Notifications.nowPlaying else null
+        home.setTopRows(UserPrefs.weatherVisible(this), UserPrefs.calendar(this), UserPrefs.player(this))
+        updateInvites()
+        setHaptics(window.decorView, UserPrefs.vibrations(this))
+        home.invalidate()
     }
 
-    /** Coupe ou rend le « tic » sous le doigt, sur toutes les vues de Saki. */
-    private fun vibrations(v: View, oui: Boolean) {
-        v.isHapticFeedbackEnabled = oui
-        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) vibrations(v.getChildAt(i), oui)
+    /** Turns the haptic tick on or off on every view. */
+    private fun setHaptics(v: View, on: Boolean) {
+        v.isHapticFeedbackEnabled = on
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) setHaptics(v.getChildAt(i), on)
     }
 
-    /** Met l'heure à jour, puis se rappelle pile à la minute suivante. */
-    private fun tic() {
-        val maintenant = Date()
-        accueil.heure = SimpleDateFormat(if (Choix.heure12(this)) "h:mm" else "HH:mm", Locale.FRENCH).format(maintenant)
-        if (::panneau.isInitialized) panneau.heure = accueil.heure
-        val langue = resources.configuration.locales[0]
-        accueil.date = SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(langue, "EEEEdMMMM"), langue).format(maintenant).uppercase(langue)
-        horloge.removeCallbacks(ticR) // n'annule que l'horloge, pas le suivi du panneau
-        horloge.postDelayed(ticR, 60_000 - System.currentTimeMillis() % 60_000 + 50)
+    /** Updates the time, then calls itself again right at the next minute. */
+    private fun tick() {
+        val now = Date()
+        home.time = SimpleDateFormat(if (UserPrefs.clock12h(this)) "h:mm" else "HH:mm", Locale.FRENCH).format(now)
+        if (::panel.isInitialized) panel.time = home.time
+        val locale = resources.configuration.locales[0]
+        home.date = SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(now).uppercase(locale)
+        handler.removeCallbacks(tickRunnable) // only the clock, not the panel refresh
+        handler.postDelayed(tickRunnable, 60_000 - System.currentTimeMillis() % 60_000 + 50)
     }
 
-    private fun lancer(paquet: String) {
-        val i = packageManager.getLaunchIntentForPackage(paquet) ?: return
+    private fun launch(pkg: String) {
+        val i = packageManager.getLaunchIntentForPackage(pkg) ?: return
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(i)
     }
 
-    // ---------------- Recherche ----------------
+    // ---------------- Search ----------------
 
-    private fun construireRecherche(): View {
-        recherche = LinearLayout(this).apply {
+    private fun buildSearch(): View {
+        search = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Couleurs.FOND)
+            setBackgroundColor(Palette.BACKGROUND)
             visibility = View.GONE
-            isClickable = true // ne laisse pas passer les touchers vers l'accueil
+            isClickable = true // touches do not reach the home screen
             setPadding(dp(28f), dp(72f), dp(28f), 0)
-            // Le clavier réduit la zone de résultats au lieu de la recouvrir.
+            // The keyboard shrinks the results area instead of covering it.
             setOnApplyWindowInsetsListener { v, ins ->
-                val bas = ins.getInsets(WindowInsets.Type.ime() or WindowInsets.Type.navigationBars()).bottom
-                v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bas)
-                // Un seul geste Retour : Android l'utilise d'abord pour fermer le clavier ;
-                // quand le clavier se ferme pendant la recherche, on ferme la recherche avec lui.
-                val clavier = ins.isVisible(WindowInsets.Type.ime())
-                if (clavierVu && !clavier && visibility == View.VISIBLE) post { fermerRecherche() }
-                clavierVu = clavier
+                val bottom = ins.getInsets(WindowInsets.Type.ime() or WindowInsets.Type.navigationBars()).bottom
+                v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottom)
+                // One back gesture: Android uses it first to close the keyboard;
+                // when the keyboard closes during the search, the search closes with it.
+                val keyboard = ins.isVisible(WindowInsets.Type.ime())
+                if (keyboardSeen && !keyboard && visibility == View.VISIBLE) post { closeSearch() }
+                keyboardSeen = keyboard
                 ins
             }
         }
 
-        val ligneChamp = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        ligneChamp.addView(TextView(this).apply {
-            text = "›"; typeface = mono; textSize = 22f; setTextColor(Couleurs.SELECTION)
+        val fieldRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        fieldRow.addView(TextView(this).apply {
+            text = "›"; typeface = mono; textSize = 22f; setTextColor(Palette.ACCENT)
             setPadding(0, 0, dp(12f), 0)
         })
-        champ = EditText(this).apply {
+        searchField = EditText(this).apply {
             typeface = mono; textSize = 20f; letterSpacing = 0.06f
-            setTextColor(Couleurs.BLANC); setHintTextColor(Couleurs.DISCRET); hint = getString(R.string.m_recherche)
+            setTextColor(Palette.TEXT); setHintTextColor(Palette.TEXT_MUTED); hint = getString(R.string.m_recherche)
             background = null; setPadding(0, dp(10f), 0, dp(10f))
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            textCursorDrawable = GradientDrawable().apply { setColor(Couleurs.SELECTION); setSize(dp(2f), dp(24f)) }
+            textCursorDrawable = GradientDrawable().apply { setColor(Palette.ACCENT); setSize(dp(2f), dp(24f)) }
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: Editable?) = filtrer(s.toString())
+                override fun afterTextChanged(s: Editable?) = filter(s.toString())
             })
-            // La touche d'action du clavier : copie le résultat du calcul s'il y en a un, sinon lance le premier résultat.
+            // Keyboard action key: copies the calculation result if any, otherwise launches the first match.
             setOnEditorActionListener { _, _, _ ->
-                val r = if (modeAjout) null else Calcul.evaluer(text.toString())
-                if (r != null) copier(r) else trouvees.firstOrNull()?.let { choisir(it) }
+                val r = if (addMode) null else Calculator.evaluate(text.toString())
+                if (r != null) copy(r) else matches.firstOrNull()?.let { pick(it) }
                 true
             }
         }
-        ligneChamp.addView(champ, LinearLayout.LayoutParams(0, -2, 1f))
-        recherche.addView(ligneChamp)
+        fieldRow.addView(searchField, LinearLayout.LayoutParams(0, -2, 1f))
+        search.addView(fieldRow)
 
-        recherche.addView(View(this).apply { setBackgroundColor(Couleurs.LAQUE) },
+        search.addView(View(this).apply { setBackgroundColor(Palette.ACCENT_LINE) },
             LinearLayout.LayoutParams(-1, dp(1f)).apply { bottomMargin = dp(8f) })
 
-        resultats = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        recherche.addView(ScrollView(this).apply {
+        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        search.addView(ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            addView(resultats)
+            addView(results)
         }, LinearLayout.LayoutParams(-1, 0, 1f))
-        return recherche
+        return search
     }
 
-    private fun sansAccents(s: String) =
+    private fun stripAccents(s: String) =
         Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase(Locale.ROOT)
 
-    private fun chargerApplis() {
+    private fun loadApps() {
         val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        applis = packageManager.queryIntentActivities(q, 0)
+        apps = packageManager.queryIntentActivities(q, 0)
             .filter { it.activityInfo.packageName != packageName }
-            .map { val n = it.loadLabel(packageManager).toString(); Appli(n, it.activityInfo.packageName, sansAccents(n)) }
-            .distinctBy { it.paquet }
-            .sortedBy { it.cle }
-        carnet.ecrireApplis(applis.map { it.nom to it.paquet })
+            .map { val n = it.loadLabel(packageManager).toString(); App(n, it.activityInfo.packageName, stripAccents(n)) }
+            .distinctBy { it.pkg }
+            .sortedBy { it.key }
+        store.writeAppList(apps.map { it.name to it.pkg })
+        FunctionSearch.invalidate()
     }
 
-    /** Résultat touché : on l'ouvre, ou (mode ajout) on l'ajoute en bas de la liste. */
-    private fun choisir(a: Appli) {
-        if (!modeAjout) { lancer(a.paquet); return }
-        val neuve = Entree(a.nom.uppercase(Locale.FRENCH), a.paquet)
-        liste += neuve   // dans le dossier ouvert, s'il y en a un
-        carnet.enregistrer()   // range les dossiers après les entrées : la nouvelle n'est donc pas forcément la dernière
-        fermerRecherche()
-        accueil.signaler(liste.indexOf(neuve).coerceAtLeast(0))
+    /** Tapped result: open it, or (add mode) append it to the list. */
+    private fun pick(a: App) {
+        if (!addMode) { launch(a.pkg); return }
+        val added = Entry(a.name.uppercase(Locale.FRENCH), a.pkg)
+        list += added   // into the open folder, if any
+        store.save()    // sorts folders after entries: the new one is not necessarily last
+        closeSearch()
+        home.highlight(list.indexOf(added).coerceAtLeast(0))
     }
 
-    /** La liste affichée : principale, ou contenu du dossier ouvert. */
-    private val liste get() = accueil.entrees
+    /** The list shown: main list or the open folder's content. */
+    private val list get() = home.entries
 
-    // ---- Recherche maligne : calcul en tête, applis, puis contacts (qui s'ouvrent dans SAKIΞ Téléphone).
-    private fun copier(r: String) {
-        val presse = getSystemService(android.content.ClipboardManager::class.java)
-        presse.setPrimaryClip(android.content.ClipData.newPlainText("calcul", r.replace('\u202F', ' ').replace('\u00A0', ' ')))
-        champ.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+    // ---- Smart search: calculation first, apps, then contacts (opened in Tozen Phone).
+    private fun copy(r: String) {
+        val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("calcul", r.replace(' ', ' ').replace(' ', ' ')))
+        searchField.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
     }
 
-    // Contacts : la recherche du lanceur les trouve, mais ils vivent dans SAKIΞ Téléphone :
-    // toucher un contact ouvre sa fiche là-bas. Rien n'est appelé d'ici.
-    private class Contact(val nom: String, val id: Long)
-    private val TEL = "app.sakixi.telephone"
-    private fun aLeTelephone() = packageManager.getLaunchIntentForPackage(TEL) != null
+    // Contacts: found by the launcher search, but they live in Tozen Phone:
+    // tapping one opens its card there. Nothing is called from here.
+    private class Contact(val name: String, val id: Long)
+    private val PHONE = "app.tozen.phone"
+    private fun hasPhoneApp() = packageManager.getLaunchIntentForPackage(PHONE) != null
 
     private fun contacts(t: String): List<Contact> {
-        if (t.length < 2 || !aLeTelephone() ||
-            checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return emptyList()
-        val C = android.provider.ContactsContract.Contacts.CONTENT_FILTER_URI
+        if (t.length < 2 || !hasPhoneApp() || !isGranted(android.Manifest.permission.READ_CONTACTS)) return emptyList()
+        val uri = android.provider.ContactsContract.Contacts.CONTENT_FILTER_URI
         val res = ArrayList<Contact>()
         runCatching {
-            contentResolver.query(android.net.Uri.withAppendedPath(C, android.net.Uri.encode(t)),
+            contentResolver.query(android.net.Uri.withAppendedPath(uri, android.net.Uri.encode(t)),
                 arrayOf(android.provider.ContactsContract.Contacts._ID, android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
                 "${android.provider.ContactsContract.Contacts.HAS_PHONE_NUMBER} = 1", null, null)?.use { c ->
                 while (c.moveToNext() && res.size < 4) {
-                    val nom = c.getString(1) ?: continue
-                    if (res.any { it.nom.equals(nom, true) }) continue
-                    res += Contact(nom, c.getLong(0))
+                    val name = c.getString(1) ?: continue
+                    if (res.any { it.name.equals(name, true) }) continue
+                    res += Contact(name, c.getLong(0))
                 }
             }
         }
         return res
     }
 
-    private fun ouvrirContact(id: Long) {
+    private fun openContact(id: Long) {
         runCatching {
-            startActivity(Intent().setClassName(TEL, "$TEL.TelephoneActivity").putExtra("contact", id)
+            startActivity(Intent().setClassName(PHONE, "app.sakixi.telephone.TelephoneActivity").putExtra("contact", id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
-    private fun etiquette(t: String) = TextView(this).apply {
-        text = t; typeface = mono; textSize = 12f; letterSpacing = 0.12f; setTextColor(Couleurs.GRIS)
+    private fun sectionLabel(t: String) = TextView(this).apply {
+        text = t; typeface = mono; textSize = 12f; letterSpacing = 0.12f; setTextColor(Palette.TEXT_SECONDARY)
         setPadding(0, dp(14f), 0, dp(4f))
     }
 
-    private fun filtrer(texte: String) {
-        val t = sansAccents(texte.trim())
-        // En mode ajout, on ne propose pas ce qui est déjà dans la liste.
-        val deja = if (modeAjout) carnet.tousLesPaquets() else emptySet()
-        val base = if (modeAjout) applis.filter { it.paquet !in deja } else applis
-        trouvees = if (t.isEmpty()) base else
-            base.filter { it.cle.contains(t) }.sortedBy { if (it.cle.startsWith(t)) 0 else 1 }
-        resultats.removeAllViews()
-        // Calcul : "= 48" en tête ; toucher (ou la touche d'action) copie le résultat.
-        val calcul = if (modeAjout) null else Calcul.evaluer(texte)
-        if (calcul != null) {
-            trouvees = emptyList()   // un calcul n'est pas un nom d'appli
-            resultats.addView(TextView(this).apply {
-                text = "= $calcul"; typeface = mono; textSize = 26f; letterSpacing = 0.04f
-                setTextColor(Couleurs.BLANC); gravity = Gravity.CENTER_VERTICAL
-                setOnClickListener { copier(calcul) }
+    private fun filter(typed: String) {
+        val t = stripAccents(typed.trim())
+        // Add mode: do not offer what is already in the list.
+        val already = if (addMode) store.allPackages() else emptySet()
+        val base = if (addMode) apps.filter { it.pkg !in already } else apps
+        matches = if (t.isEmpty()) base else {
+            val byName = base.filter { it.key.contains(t) }.sortedBy { if (it.key.startsWith(t)) 0 else 1 }
+            // Then the apps that do what was typed ("photo", "mail"...), after the name matches.
+            val byFunction = FunctionSearch.packages(this, typed)
+            byName + base.filter { it.pkg in byFunction && it !in byName }
+        }
+        results.removeAllViews()
+        // Calculation: "= 48" first; tap (or the action key) copies the result.
+        val calc = if (addMode) null else Calculator.evaluate(typed)
+        if (calc != null) {
+            matches = emptyList()   // a calculation is not an app name
+            results.addView(TextView(this).apply {
+                text = "= $calc"; typeface = mono; textSize = 26f; letterSpacing = 0.04f
+                setTextColor(Palette.TEXT); gravity = Gravity.CENTER_VERTICAL
+                setOnClickListener { copy(calc) }
             }, LinearLayout.LayoutParams(-1, dp(64f)))
-            resultats.addView(etiquette(getString(R.string.m_copier)))
+            results.addView(sectionLabel(getString(R.string.m_copier)))
             return
         }
-        for ((i, a) in trouvees.withIndex()) {
+        for ((i, a) in matches.withIndex()) {
             val num = "%02d".format(i + 1)
-            val txt = SpannableString("$num  ${a.nom.uppercase(Locale.FRENCH)}")
-            // Le premier résultat (celui que lance la touche d'action) est allumé.
-            txt.setSpan(ForegroundColorSpan(if (i == 0) Couleurs.SELECTION else Couleurs.DISCRET),
+            val txt = SpannableString("$num  ${a.name.uppercase(Locale.FRENCH)}")
+            // The first result (the one the action key launches) is lit.
+            txt.setSpan(ForegroundColorSpan(if (i == 0) Palette.ACCENT else Palette.TEXT_MUTED),
                 0, num.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            resultats.addView(TextView(this).apply {
+            results.addView(TextView(this).apply {
                 text = txt; typeface = mono; textSize = 18f; letterSpacing = 0.06f
-                setTextColor(if (i == 0) Couleurs.BLANC else Couleurs.GRIS)
+                setTextColor(if (i == 0) Palette.TEXT else Palette.TEXT_SECONDARY)
                 gravity = Gravity.CENTER_VERTICAL
                 minHeight = dp(52f)
                 background = android.graphics.drawable.StateListDrawable().apply {
                     addState(intArrayOf(android.R.attr.state_pressed),
-                        android.graphics.drawable.ColorDrawable(Couleurs.SANG))
+                        android.graphics.drawable.ColorDrawable(Palette.PRESSED))
                 }
-                setOnClickListener { choisir(a) }
+                setOnClickListener { pick(a) }
             }, LinearLayout.LayoutParams(-1, dp(52f)))
         }
-        if (modeAjout) return
-        // « options », « réglages », « paramètres », « saki »… : les OPTIONS de Saki.
-        if (t.length >= 3 && listOf("options", "reglages", "parametres", "settings", "saki", "preferences").any { it.startsWith(t) }) {
-            resultats.addView(etiquette("SAKI"))
-            resultats.addView(TextView(this).apply {
+        if (addMode) return
+        // "options", "réglages", "paramètres", "tozen"…: Tozen Home's OPTIONS.
+        if (t.length >= 3 && listOf("options", "reglages", "parametres", "settings", "tozen", "preferences").any { it.startsWith(t) }) {
+            results.addView(sectionLabel("TOZEN"))
+            results.addView(TextView(this).apply {
                 text = getString(R.string.m_options_saki); typeface = mono; textSize = 18f; letterSpacing = 0.06f
-                setTextColor(if (trouvees.isEmpty()) Couleurs.BLANC else Couleurs.GRIS); gravity = Gravity.CENTER_VERTICAL
+                setTextColor(if (matches.isEmpty()) Palette.TEXT else Palette.TEXT_SECONDARY); gravity = Gravity.CENTER_VERTICAL
                 background = android.graphics.drawable.StateListDrawable().apply {
-                    addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Couleurs.SANG))
+                    addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Palette.PRESSED))
                 }
-                setOnClickListener { fermerRecherche(); options.ouvrir() }
+                setOnClickListener { closeSearch(); options.open() }
             }, LinearLayout.LayoutParams(-1, dp(52f)))
         }
-        val gens = contacts(texte.trim())
-        if (gens.isEmpty()) return
-        resultats.addView(etiquette(getString(R.string.m_contacts)))
-        for (g in gens) {
-            resultats.addView(TextView(this).apply {
-                text = g.nom.uppercase(Locale.FRENCH); typeface = mono; textSize = 18f; letterSpacing = 0.06f
-                setTextColor(Couleurs.GRIS); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
+        val people = contacts(typed.trim())
+        if (people.isEmpty()) return
+        results.addView(sectionLabel(getString(R.string.m_contacts)))
+        for (p in people) {
+            results.addView(TextView(this).apply {
+                text = p.name.uppercase(Locale.FRENCH); typeface = mono; textSize = 18f; letterSpacing = 0.06f
+                setTextColor(Palette.TEXT_SECONDARY); isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
                 background = android.graphics.drawable.StateListDrawable().apply {
-                    addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Couleurs.SANG))
+                    addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Palette.PRESSED))
                 }
-                setOnClickListener { ouvrirContact(g.id) }
+                setOnClickListener { openContact(p.id) }
             }, LinearLayout.LayoutParams(-1, dp(52f)))
         }
     }
 
-    // Après la fenêtre d'autorisation des contacts (première recherche), la recherche s'ouvre comme prévu.
-    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, resultats: IntArray) {
-        super.onRequestPermissionsResult(code, permissions, resultats)
-        if (code == 4) rouvrirRecherche = true   // ouverte au retour (onResume referme d'abord tout)
+    // After the contacts permission window (first search), the search opens as intended.
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, grantResults)
+        if (code == 4) reopenSearch = true   // opened on return (onResume closes everything first)
         if (code == 2 || code == 3) {
             val p = permissions.firstOrNull() ?: return
-            if (accorde(p)) appliquerChoix()     // la météo ou le rendez-vous s'affiche aussitôt
-            else if (!shouldShowRequestPermissionRationale(p))   // « Ne plus demander » : la prochaine fois, la fiche de Saki
+            if (isGranted(p)) applyPrefs()     // weather or event shows at once
+            else if (!shouldShowRequestPermissionRationale(p))   // "Don't ask again": next time, the app's settings page
                 getSharedPreferences("sakixi", MODE_PRIVATE).edit().putBoolean("refus_$p", true).apply()
         }
     }
-    private var rouvrirRecherche = false
+    private var reopenSearch = false
 
-    private fun ouvrirRecherche(ajout: Boolean = false) {
-        modeAjout = ajout
-        if (!ajout && aLeTelephone() && checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+    private fun openSearch(add: Boolean = false) {
+        addMode = add
+        if (!add && hasPhoneApp() && !isGranted(android.Manifest.permission.READ_CONTACTS) &&
             !getSharedPreferences("sakixi", MODE_PRIVATE).getBoolean("contacts_demande_2", false)) {
             getSharedPreferences("sakixi", MODE_PRIVATE).edit().putBoolean("contacts_demande_2", true).apply()
             requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), 4)
             return
         }
-        champ.hint = if (ajout) getString(R.string.ac_ajouter) else getString(R.string.m_recherche)
-        chargerApplis() // à chaque fois : une appli installée entre-temps apparaît
-        champ.setText("")
-        filtrer("")
-        recherche.visibility = View.VISIBLE
-        champ.requestFocus()
-        // Clavier ouvert tout de suite, curseur dans le champ.
-        champ.post {
+        searchField.hint = if (add) getString(R.string.ac_ajouter) else getString(R.string.m_recherche)
+        loadApps() // every time: an app installed meanwhile shows up
+        searchField.setText("")
+        filter("")
+        search.visibility = View.VISIBLE
+        searchField.requestFocus()
+        // Keyboard open at once, cursor in the field.
+        searchField.post {
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-                .showSoftInput(champ, InputMethodManager.SHOW_IMPLICIT)
+                .showSoftInput(searchField, InputMethodManager.SHOW_IMPLICIT)
         }
     }
 
-    private fun fermerRecherche() {
-        if (!::recherche.isInitialized || recherche.visibility != View.VISIBLE) return
+    private fun closeSearch() {
+        if (!::search.isInitialized || search.visibility != View.VISIBLE) return
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-            .hideSoftInputFromWindow(champ.windowToken, 0)
-        clavierVu = false
-        champ.clearFocus()
-        recherche.visibility = View.GONE
-        modeAjout = false
+            .hideSoftInputFromWindow(searchField.windowToken, 0)
+        keyboardSeen = false
+        searchField.clearFocus()
+        search.visibility = View.GONE
+        addMode = false
     }
 
-    // ---------------- Édition d'une entrée (appui long) ----------------
+    // ---------------- Entry editor (long press) ----------------
 
-    private fun ligneAction(texte: String, couleur: Int, action: () -> Unit) = TextView(this).apply {
-        text = texte; typeface = mono; textSize = 18f; letterSpacing = 0.06f
-        setTextColor(couleur); gravity = Gravity.CENTER_VERTICAL
+    private fun actionRow(label: String, colour: Int, action: () -> Unit) = TextView(this).apply {
+        text = label; typeface = mono; textSize = 18f; letterSpacing = 0.06f
+        setTextColor(colour); gravity = Gravity.CENTER_VERTICAL
         background = android.graphics.drawable.StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Couleurs.SANG))
+            addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(Palette.PRESSED))
         }
         setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.SEGMENT_TICK); action() }
     }
 
-    private fun construireEdition(): View {
-        edition = LinearLayout(this).apply {
+    private fun buildEditor(): View {
+        editor = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Couleurs.FOND)
+            setBackgroundColor(Palette.BACKGROUND)
             visibility = View.GONE
             isClickable = true
             setPadding(dp(28f), dp(72f), dp(28f), 0)
         }
-        // En-tête comme partout (OPTIONS, PANNEAU) : titre à gauche avec son trait rouge, FINI en rouge à droite
-        // (passe de design du: FINI était en bas, seul endroit où l'action n'était pas en haut).
-        val haut = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        haut.addView(TextView(this).apply { text = getString(R.string.g_modifier); typeface = mono; textSize = 15f; letterSpacing = 0.08f; setTextColor(Couleurs.BLANC) })
-        haut.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        boutonFini = TextView(this).apply {
-            text = getString(R.string.fini); typeface = mono; textSize = 12f; letterSpacing = 0.12f; setTextColor(Couleurs.SELECTION)
+        // Header like everywhere (OPTIONS, PANEL): title left with its accent line, DONE in accent on the right.
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(TextView(this).apply { text = getString(R.string.g_modifier); typeface = mono; textSize = 15f; letterSpacing = 0.08f; setTextColor(Palette.TEXT) })
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        doneButton = TextView(this).apply {
+            text = getString(R.string.fini); typeface = mono; textSize = 12f; letterSpacing = 0.12f; setTextColor(Palette.ACCENT)
             setPadding(dp(16f), dp(12f), 0, dp(12f))
-            setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.SEGMENT_TICK); fermerEdition() }
+            setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.SEGMENT_TICK); closeEditor() }
         }
-        haut.addView(boutonFini)
-        edition.addView(haut)
-        edition.addView(View(this).apply { setBackgroundColor(Couleurs.LAQUE) },
+        header.addView(doneButton)
+        editor.addView(header)
+        editor.addView(View(this).apply { setBackgroundColor(Palette.ACCENT_LINE) },
             LinearLayout.LayoutParams(dp(28f), dp(2f)).apply { topMargin = dp(2f); bottomMargin = dp(24f) })
-        titreEdition = TextView(this).apply {
-            typeface = mono; textSize = 20f; letterSpacing = 0.06f; setTextColor(Couleurs.BLANC)
+        editTitle = TextView(this).apply {
+            typeface = mono; textSize = 20f; letterSpacing = 0.06f; setTextColor(Palette.TEXT)
             setPadding(0, dp(10f), 0, dp(10f))
         }
-        edition.addView(titreEdition)
-        // Les voisines dans la liste : on voit où l'entrée se trouve, et elle bouge sous les yeux quand on la déplace.
-        voisins = TextView(this).apply {
+        editor.addView(editTitle)
+        // Neighbouring rows: shows where the entry is, and it moves before your eyes when moved.
+        neighbours = TextView(this).apply {
             typeface = mono; textSize = 14f; letterSpacing = 0.06f; setLineSpacing(dp(6f).toFloat(), 1f)
             setPadding(0, dp(4f), 0, dp(10f))
         }
-        edition.addView(voisins)
-        champNom = EditText(this).apply {
+        editor.addView(neighbours)
+        nameField = EditText(this).apply {
             typeface = mono; textSize = 20f; letterSpacing = 0.06f
-            setTextColor(Couleurs.BLANC); background = null; setPadding(0, dp(10f), 0, dp(10f))
+            setTextColor(Palette.TEXT); background = null; setPadding(0, dp(10f), 0, dp(10f))
             isSingleLine = true; visibility = View.GONE
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            textCursorDrawable = GradientDrawable().apply { setColor(Couleurs.SELECTION); setSize(dp(2f), dp(24f)) }
-            setOnEditorActionListener { _, _, _ -> validerNom(); true }
+            textCursorDrawable = GradientDrawable().apply { setColor(Palette.ACCENT); setSize(dp(2f), dp(24f)) }
+            setOnEditorActionListener { _, _, _ -> confirmField(); true }
         }
-        edition.addView(champNom)
-        edition.addView(View(this).apply { setBackgroundColor(Couleurs.LAQUE) },
+        editor.addView(nameField)
+        editor.addView(View(this).apply { setBackgroundColor(Palette.ACCENT_LINE) },
             LinearLayout.LayoutParams(-1, dp(1f)).apply { bottomMargin = dp(8f) })
         val lp = { LinearLayout.LayoutParams(-1, dp(56f)) }
-        blocActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        blocDossiers = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        edition.addView(blocActions)
-        // Beaucoup de dossiers : la liste défile (FINI est dans l'en-tête, caché pendant ce choix : ANNULER y suffit).
-        defileDossiers = android.widget.ScrollView(this).apply { visibility = View.GONE; isVerticalScrollBarEnabled = false; addView(blocDossiers) }
-        edition.addView(defileDossiers, LinearLayout.LayoutParams(-1, 0, 1f))
-        val edition = blocActions   // les lignes d'action vont dans leur bloc
-        edition.addView(ligneAction(getString(R.string.m_renommer), Couleurs.GRIS) { renommer() }, lp())
-        boutonsOrdre = listOf(
-            ligneAction(getString(R.string.m_numero), Couleurs.GRIS) { changerNumero() },
-            ligneAction(getString(R.string.m_monter), Couleurs.GRIS) { deplacer(-1) },
-            ligneAction(getString(R.string.m_descendre), Couleurs.GRIS) { deplacer(+1) },
+        actionRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        folderRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        editor.addView(actionRows)
+        // Many folders: the picker scrolls (DONE is hidden meanwhile: CANCEL is enough).
+        folderScroller = ScrollView(this).apply { visibility = View.GONE; isVerticalScrollBarEnabled = false; addView(folderRows) }
+        editor.addView(folderScroller, LinearLayout.LayoutParams(-1, 0, 1f))
+        actionRows.addView(actionRow(getString(R.string.m_renommer), Palette.TEXT_SECONDARY) { rename() }, lp())
+        orderButtons = listOf(
+            actionRow(getString(R.string.m_numero), Palette.TEXT_SECONDARY) { askNumber() },
+            actionRow(getString(R.string.m_monter), Palette.TEXT_SECONDARY) { move(-1) },
+            actionRow(getString(R.string.m_descendre), Palette.TEXT_SECONDARY) { move(+1) },
         )
-        for (b in boutonsOrdre) edition.addView(b, lp())
-        boutonDossier = ligneAction(getString(R.string.m_ranger), Couleurs.GRIS) { actionDossier() }
-        edition.addView(boutonDossier, lp())
-        boutonRetirer = ligneAction(getString(R.string.m_retirer), Couleurs.LAQUE) { retirer() }
-        edition.addView(boutonRetirer, lp())
-        return this.edition
+        for (b in orderButtons) actionRows.addView(b, lp())
+        folderButton = actionRow(getString(R.string.m_ranger), Palette.TEXT_SECONDARY) { folderAction() }
+        actionRows.addView(folderButton, lp())
+        removeButton = actionRow(getString(R.string.m_retirer), Palette.ACCENT_LINE) { remove() }
+        actionRows.addView(removeButton, lp())
+        return editor
     }
 
-    /** Deux voisines au-dessus, l'entrée en rouge, deux en dessous. sens = -1 / +1 : petit glissement pour montrer le mouvement. */
-    private fun majVoisins(sens: Int = 0) {
-        val i = enEdition
-        val e = liste.getOrNull(i)
-        if (e == null || e.estDossier) { voisins.visibility = View.GONE; return }
-        voisins.visibility = View.VISIBLE
-        val texte = android.text.SpannableStringBuilder()
+    /** Two rows above, the entry in accent, two below. direction = -1 / +1: short slide to show the move. */
+    private fun updateNeighbours(direction: Int = 0) {
+        val i = editing
+        val e = list.getOrNull(i)
+        if (e == null || e.isFolder) { neighbours.visibility = View.GONE; return }
+        neighbours.visibility = View.VISIBLE
+        val text = android.text.SpannableStringBuilder()
         for (k in (i - 2)..(i + 2)) {
-            val v = liste.getOrNull(k)
-            val ligne = if (v == null) " " else "%02d  %s%s".format(k + 1, v.mot, if (v.estDossier) " ›" else "")
-            val debut = texte.length
-            texte.append(ligne)
-            val couleur = when { k == i -> Couleurs.SELECTION; kotlin.math.abs(k - i) == 1 -> Couleurs.GRIS; else -> Couleurs.DISCRET }
-            texte.setSpan(ForegroundColorSpan(couleur), debut, texte.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (k < i + 2) texte.append("\n")
+            val v = list.getOrNull(k)
+            val line = if (v == null) " " else "%02d  %s%s".format(k + 1, v.label, if (v.isFolder) " ›" else "")
+            val start = text.length
+            text.append(line)
+            val colour = when { k == i -> Palette.ACCENT; abs(k - i) == 1 -> Palette.TEXT_SECONDARY; else -> Palette.TEXT_MUTED }
+            text.setSpan(ForegroundColorSpan(colour), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (k < i + 2) text.append("\n")
         }
-        voisins.text = texte
-        if (sens != 0) {
-            voisins.animate().cancel()
-            voisins.translationY = sens * voisins.lineHeight.toFloat() * 0.6f
-            voisins.alpha = 0.4f
-            voisins.animate().translationY(0f).alpha(1f).setDuration(180).setInterpolator(COURBE).start()
-            voisins.performHapticFeedback(android.view.HapticFeedbackConstants.SEGMENT_TICK)
-        }
-    }
-
-    private fun majTitre() {
-        val e = liste.getOrNull(enEdition) ?: return
-        titreEdition.text = SpannableString("%02d  %s".format(enEdition + 1, e.mot)).apply {
-            setSpan(ForegroundColorSpan(Couleurs.SELECTION), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        neighbours.text = text
+        if (direction != 0) {
+            neighbours.animate().cancel()
+            neighbours.translationY = direction * neighbours.lineHeight.toFloat() * 0.6f
+            neighbours.alpha = 0.4f
+            neighbours.animate().translationY(0f).alpha(1f).setDuration(180).setInterpolator(EASE_OUT).start()
+            neighbours.performHapticFeedback(android.view.HapticFeedbackConstants.SEGMENT_TICK)
         }
     }
 
-    private fun ouvrirEdition(i: Int) {
-        enEdition = i; retraitArme = false
-        boutonRetirer.text = getString(R.string.m_retirer); boutonRetirer.setTextColor(Couleurs.LAQUE)
-        champNom.visibility = View.GONE; titreEdition.visibility = View.VISIBLE
-        fermerChoixDossier()
-        majTitre(); majVoisins()
-        // Pas de dossier dans un dossier : un dossier ne se range pas ; dans un dossier, on peut en sortir.
-        val e = liste.getOrNull(i)
-        boutonDossier.visibility = if (e?.estDossier == true) View.GONE else View.VISIBLE
-        // Un dossier se range tout seul (ordre alphabétique) : pas de numéro ni de déplacement.
-        for (b in boutonsOrdre) b.visibility = if (e?.estDossier == true) View.GONE else View.VISIBLE
-        boutonDossier.text = if (accueil.dossier != null) getString(R.string.m_sortir) else getString(R.string.m_ranger)
-        apparaitre(edition, d(28f), accueil.yLigne(i), 0.96f, 180)
-    }
-
-    private fun fermerEdition() {
-        if (!::edition.isInitialized || edition.visibility != View.VISIBLE || enEdition < 0) return
-        if (champNom.visibility == View.VISIBLE) validerNom()
-        disparaitre(edition, 0.98f, 130)
-        accueil.listeChangee(enEdition.coerceAtMost(liste.size - 1))
-        enEdition = -1
-    }
-
-    private fun renommer() {
-        val e = liste.getOrNull(enEdition) ?: return
-        saisieNumero = false
-        champNom.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        champNom.hint = null
-        titreEdition.visibility = View.GONE
-        champNom.visibility = View.VISIBLE
-        champNom.setText(e.mot); champNom.selectAll(); champNom.requestFocus()
-        champNom.post {
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(champNom, InputMethodManager.SHOW_IMPLICIT)
+    private fun updateTitle() {
+        val e = list.getOrNull(editing) ?: return
+        editTitle.text = SpannableString("%02d  %s".format(editing + 1, e.label)).apply {
+            setSpan(ForegroundColorSpan(Palette.ACCENT), 0, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
-    /** Taper un numéro : l'entrée va à cette place, les autres se décalent d'un cran. */
-    private fun changerNumero() {
-        if (enEdition !in liste.indices) return
-        saisieNumero = true
-        champNom.inputType = InputType.TYPE_CLASS_NUMBER
-        champNom.hint = getString(R.string.m_numero_place, dernierePlace + 1)
-        champNom.setHintTextColor(Couleurs.DISCRET)
-        titreEdition.visibility = View.GONE
-        champNom.visibility = View.VISIBLE
-        champNom.setText(""); champNom.requestFocus()
-        champNom.post {
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(champNom, InputMethodManager.SHOW_IMPLICIT)
-        }
+    private fun openEditor(i: Int) {
+        editing = i; removeArmed = false
+        removeButton.text = getString(R.string.m_retirer); removeButton.setTextColor(Palette.ACCENT_LINE)
+        nameField.visibility = View.GONE; editTitle.visibility = View.VISIBLE
+        closeFolderPicker()
+        updateTitle(); updateNeighbours()
+        // No folder inside a folder; inside a folder, an entry can move out.
+        val e = list.getOrNull(i)
+        folderButton.visibility = if (e?.isFolder == true) View.GONE else View.VISIBLE
+        // Folders sort themselves (alphabetical): no number, no move.
+        for (b in orderButtons) b.visibility = if (e?.isFolder == true) View.GONE else View.VISIBLE
+        folderButton.text = if (home.folder != null) getString(R.string.m_sortir) else getString(R.string.m_ranger)
+        appear(editor, d(28f), home.rowCenterY(i), 0.96f, 180)
     }
 
-    /** Dans un dossier : en sortir. Sinon : taper le nom d'un dossier (existant, ou nouveau). */
-    private fun actionDossier() {
-        val e = liste.getOrNull(enEdition) ?: return
-        val d = accueil.dossier
-        if (d != null) {
-            d.enfants!!.remove(e)
-            carnet.liste.add(carnet.liste.indexOf(d) + 1, e)       // juste après le dossier
-            carnet.enregistrer()
-            disparaitre(edition, 0.98f, 130); enEdition = -1
-            if (d.enfants.isEmpty()) carnet.liste.remove(d).also { carnet.enregistrer() }
-            accueil.fermerDossier()
-            accueil.listeChangee(accueil.entrees.indexOf(e).coerceAtLeast(0))
+    private fun closeEditor() {
+        if (!::editor.isInitialized || editor.visibility != View.VISIBLE || editing < 0) return
+        if (nameField.visibility == View.VISIBLE) confirmField()
+        disappear(editor, 0.98f, 130)
+        home.listChanged(editing.coerceAtMost(list.size - 1))
+        editing = -1
+    }
+
+    private fun showField(type: Int, hint: String?, text: String) {
+        nameField.inputType = type
+        nameField.hint = hint
+        nameField.setHintTextColor(Palette.TEXT_MUTED)
+        editTitle.visibility = View.GONE
+        nameField.visibility = View.VISIBLE
+        nameField.setText(text); nameField.selectAll(); nameField.requestFocus()
+        nameField.post {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(nameField, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+    private val TEXT_CAPS = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+
+    private fun rename() {
+        val e = list.getOrNull(editing) ?: return
+        typingNumber = false
+        showField(TEXT_CAPS, null, e.label)
+    }
+
+    /** Type a number: the entry moves to that position, the others shift by one. */
+    private fun askNumber() {
+        if (editing !in list.indices) return
+        typingNumber = true
+        showField(InputType.TYPE_CLASS_NUMBER, getString(R.string.m_numero_place, lastPosition + 1), "")
+    }
+
+    /** Inside a folder: move out. Otherwise: pick a folder (existing or new). */
+    private fun folderAction() {
+        val e = list.getOrNull(editing) ?: return
+        val f = home.folder
+        if (f != null) {
+            f.children!!.remove(e)
+            store.list.add(store.list.indexOf(f) + 1, e)       // right after the folder
+            store.save()
+            disappear(editor, 0.98f, 130); editing = -1
+            if (f.children.isEmpty()) store.list.remove(f).also { store.save() }
+            home.closeFolder()
+            home.listChanged(home.entries.indexOf(e).coerceAtLeast(0))
             return
         }
-        val existants = carnet.liste.filter { it.estDossier }
-        if (existants.isEmpty()) { nouveauDossier(); return }
-        // Choisir dans la liste plutôt que retaper un nom de mémoire.
-        blocDossiers.removeAllViews()
+        val existing = store.list.filter { it.isFolder }
+        if (existing.isEmpty()) { newFolder(); return }
+        // Pick from the list rather than retype a name from memory.
+        folderRows.removeAllViews()
         val lp = { LinearLayout.LayoutParams(-1, dp(56f)) }
-        blocDossiers.addView(TextView(this).apply {
-            text = getString(R.string.m_quel_dossier); typeface = mono; textSize = 12f; letterSpacing = 0.12f; setTextColor(Couleurs.GRIS)
+        folderRows.addView(TextView(this).apply {
+            text = getString(R.string.m_quel_dossier); typeface = mono; textSize = 12f; letterSpacing = 0.12f; setTextColor(Palette.TEXT_SECONDARY)
             setPadding(0, dp(8f), 0, dp(4f))
         })
-        for (dos in existants) blocDossiers.addView(ligneAction("${dos.mot} ›", Couleurs.BLANC) { rangerDans(dos.mot) }, lp())
-        blocDossiers.addView(ligneAction(getString(R.string.m_nouveau_dossier), Couleurs.SELECTION) { fermerChoixDossier(); nouveauDossier() }, lp())
-        blocDossiers.addView(ligneAction(getString(R.string.m_annuler), Couleurs.GRIS) { fermerChoixDossier() }, lp())
-        blocActions.visibility = View.GONE; boutonFini.visibility = View.INVISIBLE; defileDossiers.scrollTo(0, 0); defileDossiers.visibility = View.VISIBLE
+        for (folder in existing) folderRows.addView(actionRow("${folder.label} ›", Palette.TEXT) { moveInto(folder.label) }, lp())
+        folderRows.addView(actionRow(getString(R.string.m_nouveau_dossier), Palette.ACCENT) { closeFolderPicker(); newFolder() }, lp())
+        folderRows.addView(actionRow(getString(R.string.m_annuler), Palette.TEXT_SECONDARY) { closeFolderPicker() }, lp())
+        actionRows.visibility = View.GONE; doneButton.visibility = View.INVISIBLE; folderScroller.scrollTo(0, 0); folderScroller.visibility = View.VISIBLE
     }
 
-    private val choixDossierOuvert get() = ::defileDossiers.isInitialized && defileDossiers.visibility == View.VISIBLE
-    private fun fermerChoixDossier() {
-        if (!::defileDossiers.isInitialized) return
-        defileDossiers.visibility = View.GONE; boutonFini.visibility = View.VISIBLE; blocActions.visibility = View.VISIBLE
+    private val folderPickerOpen get() = ::folderScroller.isInitialized && folderScroller.visibility == View.VISIBLE
+    private fun closeFolderPicker() {
+        if (!::folderScroller.isInitialized) return
+        folderScroller.visibility = View.GONE; doneButton.visibility = View.VISIBLE; actionRows.visibility = View.VISIBLE
     }
 
-    /** Range l'entrée éditée dans le dossier NOM (créé à sa place s'il n'existe pas). */
-    private fun rangerDans(nom: String) {
-        fermerChoixDossier()
-        val e = liste.getOrNull(enEdition)
-        if (e == null || e.estDossier) { majTitre(); return }
-        var d = carnet.liste.firstOrNull { it.estDossier && it.mot == nom }
-        val place = carnet.liste.indexOf(e)
-        carnet.liste.remove(e)
-        if (d == null) { d = Entree(nom, "", mutableListOf()); carnet.liste.add(place.coerceIn(0, carnet.liste.size), d) }
-        d.enfants!! += e
-        carnet.enregistrer()
-        disparaitre(edition, 0.98f, 130); enEdition = -1
-        accueil.listeChangee(accueil.entrees.indexOf(d).coerceAtLeast(0))
+    /** Moves the edited entry into folder NAME (created in its place if missing). */
+    private fun moveInto(name: String) {
+        closeFolderPicker()
+        val e = list.getOrNull(editing)
+        if (e == null || e.isFolder) { updateTitle(); return }
+        var f = store.list.firstOrNull { it.isFolder && it.label == name }
+        val position = store.list.indexOf(e)
+        store.list.remove(e)
+        if (f == null) { f = Entry(name, "", mutableListOf()); store.list.add(position.coerceIn(0, store.list.size), f) }
+        f.children!! += e
+        store.save()
+        disappear(editor, 0.98f, 130); editing = -1
+        home.listChanged(home.entries.indexOf(f).coerceAtLeast(0))
     }
 
-    /** Taper le nom d'un nouveau dossier (un nom déjà pris y range simplement l'entrée). */
-    private fun nouveauDossier() {
-        saisieDossier = true
-        champNom.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        champNom.hint = getString(R.string.m_nom_dossier)
-        champNom.setHintTextColor(Couleurs.DISCRET)
-        titreEdition.visibility = View.GONE; champNom.visibility = View.VISIBLE
-        champNom.setText(""); champNom.requestFocus()
-        champNom.post {
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(champNom, InputMethodManager.SHOW_IMPLICIT)
+    /** Type a new folder name (an existing name just moves the entry there). */
+    private fun newFolder() {
+        typingFolder = true
+        showField(TEXT_CAPS, getString(R.string.m_nom_dossier), "")
+    }
+
+    private fun hideField() {
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(nameField.windowToken, 0)
+        nameField.clearFocus(); nameField.visibility = View.GONE; editTitle.visibility = View.VISIBLE
+    }
+
+    private fun confirmField() {
+        if (typingFolder) {
+            typingFolder = false
+            hideField()
+            val name = nameField.text.toString().trim().uppercase(Locale.FRENCH)
+            if (name.isEmpty()) { updateTitle(); return }
+            moveInto(name); return
         }
-    }
-
-    private fun validerNom() {
-        if (saisieDossier) {
-            saisieDossier = false
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(champNom.windowToken, 0)
-            champNom.clearFocus(); champNom.visibility = View.GONE; titreEdition.visibility = View.VISIBLE
-            val nom = champNom.text.toString().trim().uppercase(Locale.FRENCH)
-            if (nom.isEmpty()) { majTitre(); return }
-            rangerDans(nom); return
-        }
-        if (saisieNumero) {
-            saisieNumero = false
-            val n = champNom.text.toString().trim().toIntOrNull()
-            if (n != null && enEdition in liste.indices) {
-                val j = (n - 1).coerceIn(0, dernierePlace)
-                if (j != enEdition) {
-                    val sens = if (j > enEdition) 1 else -1
-                    val e = liste.removeAt(enEdition)
-                    liste.add(j, e)
-                    enEdition = j; carnet.enregistrer()
-                    accueil.listeChangee(j)
-                    majVoisins(sens)
+        if (typingNumber) {
+            typingNumber = false
+            val n = nameField.text.toString().trim().toIntOrNull()
+            if (n != null && editing in list.indices) {
+                val j = (n - 1).coerceIn(0, lastPosition)
+                if (j != editing) {
+                    val direction = if (j > editing) 1 else -1
+                    val e = list.removeAt(editing)
+                    list.add(j, e)
+                    editing = j; store.save()
+                    home.listChanged(j)
+                    updateNeighbours(direction)
                 }
             }
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(champNom.windowToken, 0)
-            champNom.clearFocus(); champNom.visibility = View.GONE; titreEdition.visibility = View.VISIBLE
-            majTitre(); return
+            hideField()
+            updateTitle(); return
         }
-        val e = liste.getOrNull(enEdition)
-        val nom = champNom.text.toString().trim().uppercase(Locale.FRENCH)
-        if (e != null && nom.isNotEmpty() && nom != e.mot) {
-            // Garder le contenu s'il s'agit d'un dossier ; un dossier renommé reprend sa place alphabétique.
-            val nouvelle = Entree(nom, e.paquet, e.enfants)
-            liste[enEdition] = nouvelle; carnet.enregistrer()
-            enEdition = liste.indexOf(nouvelle)
+        val e = list.getOrNull(editing)
+        val name = nameField.text.toString().trim().uppercase(Locale.FRENCH)
+        if (e != null && name.isNotEmpty() && name != e.label) {
+            // Keep the content of a folder; a renamed folder takes its alphabetical place again.
+            val renamed = Entry(name, e.pkg, e.children)
+            list[editing] = renamed; store.save()
+            editing = list.indexOf(renamed)
         }
-        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(champNom.windowToken, 0)
-        champNom.clearFocus(); champNom.visibility = View.GONE; titreEdition.visibility = View.VISIBLE
-        majTitre()
+        hideField()
+        updateTitle()
     }
 
-    private fun deplacer(sens: Int) {
-        val j = enEdition + sens
-        if (enEdition !in liste.indices || j !in 0..dernierePlace) return
-        java.util.Collections.swap(liste, enEdition, j)
-        enEdition = j; carnet.enregistrer(); majTitre()
-        accueil.listeChangee(j)
-        majVoisins(sens)
+    private fun move(direction: Int) {
+        val j = editing + direction
+        if (editing !in list.indices || j !in 0..lastPosition) return
+        java.util.Collections.swap(list, editing, j)
+        editing = j; store.save(); updateTitle()
+        home.listChanged(j)
+        updateNeighbours(direction)
     }
 
-    /** Premier toucher : on arme ("TOUCHER ENCORE"). Deuxième : on retire. */
-    private fun retirer() {
-        if (enEdition !in liste.indices) return
-        if (!retraitArme) {
-            retraitArme = true; boutonRetirer.text = getString(R.string.m_retirer_confirmer)
-            boutonRetirer.setTextColor(Couleurs.SELECTION); return
+    /** First tap arms ("TAP AGAIN"). Second tap removes. */
+    private fun remove() {
+        if (editing !in list.indices) return
+        if (!removeArmed) {
+            removeArmed = true; removeButton.text = getString(R.string.m_retirer_confirmer)
+            removeButton.setTextColor(Palette.ACCENT); return
         }
-        val e = liste.removeAt(enEdition)
-        // Retirer un dossier ne retire pas ses applis : elles reprennent sa place dans la liste.
-        if (e.estDossier) liste.addAll(enEdition, e.enfants!!)
-        boutonRetirer.setTextColor(Couleurs.LAQUE)
-        disparaitre(edition, 0.98f, 130)
-        // Dossier vidé : il disparaît, et on revient à la liste principale.
-        val d = accueil.dossier
-        if (d != null && d.enfants!!.isEmpty()) { carnet.liste.remove(d); accueil.fermerDossier() }
-        carnet.enregistrer()
-        accueil.listeChangee(enEdition.coerceAtMost(liste.size - 1))
-        enEdition = -1
+        val e = list.removeAt(editing)
+        // Removing a folder keeps its apps: they take its place in the list.
+        if (e.isFolder) list.addAll(editing, e.children!!)
+        removeButton.setTextColor(Palette.ACCENT_LINE)
+        disappear(editor, 0.98f, 130)
+        // Emptied folder: it goes, back to the main list.
+        val f = home.folder
+        if (f != null && f.children!!.isEmpty()) { store.list.remove(f); home.closeFolder() }
+        store.save()
+        home.listChanged(editing.coerceAtMost(list.size - 1))
+        editing = -1
     }
 }

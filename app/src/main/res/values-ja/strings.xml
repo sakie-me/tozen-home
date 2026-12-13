@@ -26,9 +26,9 @@
     <string name="g_agenda">カレンダー</string>
     <string name="opt_apropos">このアプリについて</string>
     <string name="opt_par">制作：SAKIE  ·  SAKIE.ME  ›</string>
-    <string name="opt_credits">コードはPOLYFORM NONCOMMERCIAL 1.0.0ライセンス：改変と共有は自由、販売は禁止。SAKIとSAKUの名前、かな、ロゴは著作権で保護されています。\nフォント：JETBRAINS MONO（SIL OPEN FONT LICENSE 1.1）。\nSAKIはインターネットにアクセスしません。\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="opt_credits">コードはPOLYFORM NONCOMMERCIAL 1.0.0ライセンス：改変と共有は自由、販売は禁止。TOZENの名前とロゴは著作権で保護されています。\nフォント：JETBRAINS MONO（SIL OPEN FONT LICENSE 1.1）。\nTOZEN HOMEはインターネットにアクセスしません。\nORIGINAL AVATAR BY LARENS.</string>
     <string name="confirmer">確認しますか？</string>
-    <string name="opt_fond_noir">黒い壁紙</string>
+    <string name="opt_fond_noir">テーマに合わせた壁紙</string>
     <string name="fond_choix">壁紙</string>
     <string name="fond_refus">Androidが壁紙の変更を拒否しました</string>
     <string name="tuile_wifi">WI-FI</string>
@@ -65,7 +65,7 @@
     <string name="p_ouvrir_reglage">Androidの設定で開く</string>
     <string name="p_luminosite_parle">明るさ</string>
     <string name="p_volume_parle">音量</string>
-    <string name="p_options_parle">Sakiのオプション</string>
+    <string name="p_options_parle">Tozenのオプション</string>
     <string name="p_shizuku_parle">Shizukuが停止しています。Shizukuを開く</string>
     <string name="p_modifier_panneau">パネルを編集</string>
     <string name="p_panneau">パネル</string>
@@ -74,7 +74,7 @@
     <string name="p_ouvrir">開く</string>
     <string name="p_luminosite">明るさ</string>
     <string name="p_volume">音量</string>
-    <string name="p_options">SAKIのオプション</string>
+    <string name="p_options">TOZENのオプション</string>
     <string name="p_shizuku">SHIZUKU停止中 · タップで開く</string>
     <string name="p_aide_modif">ドラッグ › 移動  ·  タップ › 削除</string>
     <string name="p_reserve">追加可能  ·  タップ › 追加</string>
@@ -118,7 +118,7 @@
     <string name="m_pas_agenda">この端末にカレンダーアプリがありません</string>
     <string name="m_recherche">検索</string>
     <string name="m_copier">タップでコピー</string>
-    <string name="m_options_saki">SAKIのオプション ›</string>
+    <string name="m_options_saki">TOZENのオプション ›</string>
     <string name="m_contacts">連絡先</string>
     <string name="m_renommer">名前を変更</string>
     <string name="m_numero">番号    #</string>
@@ -161,4 +161,8 @@
     <string name="ac_inv_agenda">次の予定を表示</string>
     <string name="opt_notifs">通知へのアクセスを許可  ›</string>
     <string name="opt_notifs_note">バッジと音楽プレーヤーに使います。</string>
+    <string name="ac_inv_notifs">通知</string>
+    <string name="fond_explication">Android がテーマの色の無地のプレビューを表示します。これで正常です。確定してから、ホーム画面とロック画面の両方を選んでください。</string>
+    <string name="fond_annuler">キャンセル</string>
+    <string name="fond_continuer">続ける</string>
 </resources>

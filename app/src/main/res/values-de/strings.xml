@@ -26,9 +26,9 @@
     <string name="g_agenda">KALENDER</string>
     <string name="opt_apropos">ÜBER</string>
     <string name="opt_par">VON SAKIE  ·  SAKIE.ME  ›</string>
-    <string name="opt_credits">CODE UNTER DER LIZENZ POLYFORM NONCOMMERCIAL 1.0.0: FREI ZUM ÄNDERN UND TEILEN, NIEMALS ZUM VERKAUFEN. DIE NAMEN SAKI UND SAKU, DIE KANA UND DIE LOGOS SIND URHEBERRECHTLICH GESCHÜTZT.\nSCHRIFT JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nSAKI HAT KEINEN INTERNETZUGANG.\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="opt_credits">CODE UNTER DER LIZENZ POLYFORM NONCOMMERCIAL 1.0.0: FREI ZUM ÄNDERN UND TEILEN, NIEMALS ZUM VERKAUFEN. DER NAME TOZEN UND DIE LOGOS SIND URHEBERRECHTLICH GESCHÜTZT.\nSCHRIFT JETBRAINS MONO (SIL OPEN FONT LICENSE 1.1).\nTOZEN HOME HAT KEINEN INTERNETZUGANG.\nORIGINAL AVATAR BY LARENS.</string>
     <string name="confirmer">BESTÄTIGEN?</string>
-    <string name="opt_fond_noir">Schwarzer Hintergrund</string>
+    <string name="opt_fond_noir">Passender Hintergrund</string>
     <string name="fond_choix">Hintergrund</string>
     <string name="fond_refus">Android hat den Hintergrund nicht geändert</string>
     <string name="tuile_wifi">WLAN</string>
@@ -65,7 +65,7 @@
     <string name="p_ouvrir_reglage">In den Android-Einstellungen öffnen</string>
     <string name="p_luminosite_parle">Helligkeit</string>
     <string name="p_volume_parle">Lautstärke</string>
-    <string name="p_options_parle">Saki-Optionen</string>
+    <string name="p_options_parle">Tozen-Optionen</string>
     <string name="p_shizuku_parle">Shizuku gestoppt. Shizuku öffnen</string>
     <string name="p_modifier_panneau">PANEL BEARBEITEN</string>
     <string name="p_panneau">PANEL</string>
@@ -74,7 +74,7 @@
     <string name="p_ouvrir">ÖFFNEN</string>
     <string name="p_luminosite">HELLIGKEIT</string>
     <string name="p_volume">LAUTSTÄRKE</string>
-    <string name="p_options">SAKI-OPTIONEN</string>
+    <string name="p_options">TOZEN-OPTIONEN</string>
     <string name="p_shizuku">SHIZUKU GESTOPPT · ZUM ÖFFNEN TIPPEN</string>
     <string name="p_aide_modif">ZIEHEN › VERSCHIEBEN  ·  ANTIPPEN › ENTFERNEN</string>
     <string name="p_reserve">VERFÜGBAR  ·  ANTIPPEN › HINZUFÜGEN</string>
@@ -118,7 +118,7 @@
     <string name="m_pas_agenda">Keine Kalender-App auf diesem Handy</string>
     <string name="m_recherche">SUCHE</string>
     <string name="m_copier">ZUM KOPIEREN TIPPEN</string>
-    <string name="m_options_saki">SAKI-OPTIONEN ›</string>
+    <string name="m_options_saki">TOZEN-OPTIONEN ›</string>
     <string name="m_contacts">KONTAKTE</string>
     <string name="m_renommer">UMBENENNEN</string>
     <string name="m_numero">NUMMER    #</string>
@@ -155,11 +155,15 @@
     <string name="dep_boutique">Store</string>
     <string name="dep_reglages">Einstellungen</string>
     <string name="bv_titre">WILLKOMMEN</string>
-    <string name="bv_texte">Damit Saki deinen Startbildschirm ersetzen kann, braucht es die Erlaubnis von Android. Alles andere wird erst gefragt, wenn du es brauchst.</string>
+    <string name="bv_texte">Damit Tozen\u00A0Home deinen Startbildschirm ersetzen kann, braucht es die Erlaubnis von Android. Alles andere wird erst gefragt, wenn du es brauchst.</string>
     <string name="bv_definir">ALS STARTBILDSCHIRM FESTLEGEN  ›</string>
     <string name="bv_plus_tard">SPÄTER</string>
     <string name="ac_inv_meteo">Wetter anzeigen</string>
     <string name="ac_inv_agenda">Nächsten Termin anzeigen</string>
     <string name="opt_notifs">BENACHRICHTIGUNGSZUGRIFF ERLAUBEN  ›</string>
     <string name="opt_notifs_note">FÜR DIE BADGES UND DEN MUSIKPLAYER.</string>
+    <string name="ac_inv_notifs">Mitteilungen</string>
+    <string name="fond_explication">Android zeigt eine einfarbige Vorschau in deiner Themenfarbe. Das ist normal: bestätige sie und wähle dann Startbildschirm und Sperrbildschirm.</string>
+    <string name="fond_annuler">ABBRECHEN</string>
+    <string name="fond_continuer">WEITER</string>
 </resources>

@@ -1,37 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Grille d'état : réseaux et Wi-Fi (sans fenêtre d'autorisation), Bluetooth connecté (demandée une fois). -->
+    <!-- Status grid: networks and Wi-Fi (no prompt), connected Bluetooth (asked once). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- Lire la météo de Breezy Weather. -->
+    <!-- Read the weather from Breezy Weather. -->
     <uses-permission android:name="org.breezyweather.READ_PROVIDER" />
 
-    <!-- Prochain rendez-vous sous la météo. -->
+    <!-- Next calendar event under the weather. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
-    <!-- Recherche : trouver un contact, dont la fiche s'ouvre dans SAKIΞ Téléphone (autorisation accordée par l'utilisateur). -->
+    <!-- Search: find a contact, whose card opens in Tozen Phone (granted by the user). -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <!-- Option « Fond d'écran noir » (éteinte par défaut) : peindre le fond d'accueil d'Android du noir de Saki. Accordée d'office, sans question. -->
-    <uses-permission android:name="android.permission.SET_WALLPAPER" />
-    <!-- Case MINUTEUR du panneau : ouvrir le minuteur de l'horloge d'Android. Accordée d'office. -->
+    <!-- TIMER tile: open the timer of Android's clock. Granted automatically. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
-    <!-- Voir les applis lançables (pour la recherche). -->
+    <!-- See launchable apps (for the search). -->
     <queries>
         <package android:name="org.breezyweather" />
-        <package android:name="app.sakixi.telephone" />
+        <package android:name="app.tozen.phone" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
-        <!-- Case CALCULATRICE : trouver la calculatrice du téléphone, quelle qu'elle soit. -->
+        <!-- CALCULATOR tile: find the phone's calculator, whichever it is. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_CALCULATOR" />
         </intent>
-        <!-- Toucher la date : l'agenda choisi par la personne, quel qu'il soit. -->
+        <!-- Tap the date: the user's calendar app, whichever it is. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_CALENDAR" />
@@ -41,13 +39,12 @@
     <application
         android:icon="@mipmap/icone"
         android:roundIcon="@mipmap/icone"
-        android:label="Saki"
+        android:label="Tozen Home"
         android:allowBackup="false"
         android:localeConfig="@xml/locales_config"
-        android:theme="@style/Theme.Sakixi">
+        android:theme="@style/Theme.Tozen">
 
-        <!-- Écran d'accueil : Android peut proposer SAKIΞ comme appli d'accueil ;
-             c'est elle qui le choisit dans Réglages → Applis par défaut. -->
+        <!-- Home app: Android can offer it as the home app; the user picks it in Settings › Default apps. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -64,17 +61,29 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-        <!-- Accès aux notifications : badges de messages et lecture en cours. -->
+        <!-- Notification access: unread badges and now playing. -->
         <service
-            android:name=".Ecouteur"
+            android:name=".NotificationWatcher"
             android:exported="true"
-            android:label="Saki"
+            android:label="Tozen Home"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-        <!-- Permet à Shizuku de joindre SAKIΞ (fourni par la bibliothèque Shizuku). -->
+        <!-- Matching wallpaper option: live wallpaper in the theme colour. The user picks it
+             in Android's wallpaper screen; the app cannot set it. -->
+        <service
+            android:name=".LiveWallpaper"
+            android:exported="true"
+            android:label="Tozen Home"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/fond_anime" />
+        </service>
+        <!-- Lets Shizuku reach the app (provided by the Shizuku library). -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
