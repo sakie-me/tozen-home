@@ -60,7 +60,6 @@ class MainActivity : Activity() {
     private lateinit var doneButton: TextView          // hidden while picking a folder (CANCEL is enough)
     private lateinit var folderScroller: ScrollView
     private lateinit var folderRows: LinearLayout      // folder picker (existing ones + new)
-    private lateinit var orderButtons: List<TextView>
     /** Launchable packages, re-read on every return home. Returns true if they changed. */
     private var installed: Set<String> = emptySet()
     private fun rereadInstalled(): Boolean {
@@ -69,8 +68,6 @@ class MainActivity : Activity() {
         if (n == installed) return false
         installed = n; return true
     }
-    /** Last possible position for the edited entry: in the main list, folders stay below. */
-    private val lastPosition get() = if (home.folder == null) list.count { !it.isFolder } - 1 else list.size - 1
     private var addMode = false         // the search picks an app to add
     private var keyboardSeen = false    // the keyboard was open during the search
 
@@ -593,8 +590,9 @@ class MainActivity : Activity() {
     private fun pick(a: App) {
         if (!addMode) { launch(a.pkg); return }
         val added = Entry(a.name.uppercase(Locale.FRENCH), a.pkg)
-        list += added   // into the open folder, if any
-        store.save()    // sorts folders after entries: the new one is not necessarily last
+        val f = home.folder
+        if (f != null) f.children!! += added else store.list.add(store.endOfApps, added)
+        store.save()
         closeSearch()
         home.highlight(list.indexOf(added).coerceAtLeast(0))
     }
@@ -823,12 +821,9 @@ class MainActivity : Activity() {
         folderScroller = ScrollView(this).apply { visibility = View.GONE; isVerticalScrollBarEnabled = false; addView(folderRows) }
         editor.addView(folderScroller, LinearLayout.LayoutParams(-1, 0, 1f))
         actionRows.addView(actionRow(getString(R.string.m_renommer), Palette.TEXT_SECONDARY) { rename() }, lp())
-        orderButtons = listOf(
-            actionRow(getString(R.string.m_numero), Palette.TEXT_SECONDARY) { askNumber() },
-            actionRow(getString(R.string.m_monter), Palette.TEXT_SECONDARY) { move(-1) },
-            actionRow(getString(R.string.m_descendre), Palette.TEXT_SECONDARY) { move(+1) },
-        )
-        for (b in orderButtons) actionRows.addView(b, lp())
+        actionRows.addView(actionRow(getString(R.string.m_numero), Palette.TEXT_SECONDARY) { askNumber() }, lp())
+        actionRows.addView(actionRow(getString(R.string.m_monter), Palette.TEXT_SECONDARY) { move(-1) }, lp())
+        actionRows.addView(actionRow(getString(R.string.m_descendre), Palette.TEXT_SECONDARY) { move(+1) }, lp())
         folderButton = actionRow(getString(R.string.m_ranger), Palette.TEXT_SECONDARY) { folderAction() }
         actionRows.addView(folderButton, lp())
         removeButton = actionRow(getString(R.string.m_retirer), Palette.ACCENT_LINE) { remove() }
@@ -840,7 +835,7 @@ class MainActivity : Activity() {
     private fun updateNeighbours(direction: Int = 0) {
         val i = editing
         val e = list.getOrNull(i)
-        if (e == null || e.isFolder) { neighbours.visibility = View.GONE; return }
+        if (e == null) { neighbours.visibility = View.GONE; return }
         neighbours.visibility = View.VISIBLE
         val text = android.text.SpannableStringBuilder()
         for (k in (i - 2)..(i + 2)) {
@@ -878,8 +873,6 @@ class MainActivity : Activity() {
         // No folder inside a folder; inside a folder, an entry can move out.
         val e = list.getOrNull(i)
         folderButton.visibility = if (e?.isFolder == true) View.GONE else View.VISIBLE
-        // Folders sort themselves (alphabetical): no number, no move.
-        for (b in orderButtons) b.visibility = if (e?.isFolder == true) View.GONE else View.VISIBLE
         folderButton.text = if (home.folder != null) getString(R.string.m_sortir) else getString(R.string.m_ranger)
         appear(editor, d(28f), home.rowCenterY(i), 0.96f, 180)
     }
@@ -915,7 +908,7 @@ class MainActivity : Activity() {
     private fun askNumber() {
         if (editing !in list.indices) return
         typingNumber = true
-        showField(InputType.TYPE_CLASS_NUMBER, getString(R.string.m_numero_place, lastPosition + 1), "")
+        showField(InputType.TYPE_CLASS_NUMBER, getString(R.string.m_numero_place, list.size), "")
     }
 
     /** Inside a folder: move out. Otherwise: pick a folder (existing or new). */
@@ -924,7 +917,7 @@ class MainActivity : Activity() {
         val f = home.folder
         if (f != null) {
             f.children!!.remove(e)
-            store.list.add(store.list.indexOf(f) + 1, e)       // right after the folder
+            store.list.add(minOf(store.list.indexOf(f) + 1, store.endOfApps), e)   // right after the folder
             store.save()
             disappear(editor, 0.98f, 130); editing = -1
             if (f.children.isEmpty()) store.list.remove(f).also { store.save() }
@@ -953,15 +946,14 @@ class MainActivity : Activity() {
         folderScroller.visibility = View.GONE; doneButton.visibility = View.VISIBLE; actionRows.visibility = View.VISIBLE
     }
 
-    /** Moves the edited entry into folder NAME (created in its place if missing). */
+    /** Moves the edited entry into folder NAME (created at the end if missing). */
     private fun moveInto(name: String) {
         closeFolderPicker()
         val e = list.getOrNull(editing)
         if (e == null || e.isFolder) { updateTitle(); return }
         var f = store.list.firstOrNull { it.isFolder && it.label == name }
-        val position = store.list.indexOf(e)
         store.list.remove(e)
-        if (f == null) { f = Entry(name, "", mutableListOf()); store.list.add(position.coerceIn(0, store.list.size), f) }
+        if (f == null) { f = Entry(name, "", mutableListOf()); store.list += f }
         f.children!! += e
         store.save()
         disappear(editor, 0.98f, 130); editing = -1
@@ -991,7 +983,7 @@ class MainActivity : Activity() {
             typingNumber = false
             val n = nameField.text.toString().trim().toIntOrNull()
             if (n != null && editing in list.indices) {
-                val j = (n - 1).coerceIn(0, lastPosition)
+                val j = (n - 1).coerceIn(0, list.size - 1)
                 if (j != editing) {
                     val direction = if (j > editing) 1 else -1
                     val e = list.removeAt(editing)
@@ -1007,10 +999,9 @@ class MainActivity : Activity() {
         val e = list.getOrNull(editing)
         val name = nameField.text.toString().trim().uppercase(Locale.FRENCH)
         if (e != null && name.isNotEmpty() && name != e.label) {
-            // Keep the content of a folder; a renamed folder takes its alphabetical place again.
-            val renamed = Entry(name, e.pkg, e.children)
-            list[editing] = renamed; store.save()
-            editing = list.indexOf(renamed)
+            list[editing] = Entry(name, e.pkg, e.children)   // a folder keeps its content
+            store.save()
+            updateNeighbours()
         }
         hideField()
         updateTitle()
@@ -1018,7 +1009,7 @@ class MainActivity : Activity() {
 
     private fun move(direction: Int) {
         val j = editing + direction
-        if (editing !in list.indices || j !in 0..lastPosition) return
+        if (editing !in list.indices || j !in list.indices) return
         java.util.Collections.swap(list, editing, j)
         editing = j; store.save(); updateTitle()
         home.listChanged(j)

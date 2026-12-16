@@ -23,7 +23,6 @@ class EntryStore(private val context: android.content.Context) {
     init {
         val raw = prefs.getString("entrees", null)
         list += if (raw == null) StarterList.build(context) else parse(raw)   // first launch: generated list
-        sortList()
         rereadIfChanged()
         if (!file.exists()) writeFile()
     }
@@ -35,25 +34,14 @@ class EntryStore(private val context: android.content.Context) {
         val fresh = runCatching { parse(f.readText()) }.getOrNull() ?: return false
         if (fresh.isEmpty()) return false // empty or unreadable file: keep the current list
         list.clear(); list += fresh
-        sortList()
-        writeFile()   // the file takes the enforced order back, the PC gets it as is
+        writeFile()
         return true
     }
 
-    /** Rule: entries in the chosen order, THEN folders alphabetically. Order inside a folder is its own. */
-    fun sortList() {
-        val (folders, others) = list.partition { it.isFolder }
-        val key = { e: Entry -> java.text.Normalizer.normalize(e.label, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "") }
-        list.clear(); list += others; list += folders.sortedBy(key)
-    }
+    /** Right after the last app: folders gathered at the bottom stay at the bottom. */
+    val endOfApps get() = list.indexOfLast { !it.isFolder } + 1
 
-    /** Entries before the folders (highest number an entry can take). */
-    val entryCount get() = list.count { !it.isFolder }
-
-    fun save() {
-        sortList()
-        writeFile()
-    }
+    fun save() = writeFile()
 
     private fun writeFile() {
         val f = file

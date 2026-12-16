@@ -11,8 +11,8 @@ android {
         applicationId = "app.tozen.launcher"
         minSdk = 34          // Android 14 et plus
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.2.1"
     }
 
     buildFeatures { aidl = true }

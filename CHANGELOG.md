@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.1 (December 2026)
+
+### Changed
+- **Folders go where you want.** Long press a folder to move it up, down or to a number, like any app. They no longer sort themselves at the bottom of the list. Your current order doesn't change when you update.
+
+## 0.2.0 (December 2026)
 
 ### Renamed
 - **Saki Launcher is now Tozen Home**, part of the Tozen family with Tozen Phone. New icon, new app ID (`app.tozen.launcher`): it installs as a new app, and settings from Saki don't carry over.
