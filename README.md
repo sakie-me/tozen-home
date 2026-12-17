@@ -49,7 +49,7 @@ A dumbphone takes features away. Tozen keeps them and puts you in control: you k
 
 ## Install
 
-1. Download `tozen-home-0.2.1.apk` from [Releases](../../releases).
+1. Download `tozen-home-0.2.0.apk` from [Releases](../../releases).
 2. Install it, then open Tozen Home and tap **Set as home screen**.
 3. Tozen Home asks for each access only when a feature needs it. Every access is optional.
 

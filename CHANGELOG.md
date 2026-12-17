@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 (December 2026)
+## 0.2.1 (not released yet)
 
 ### Changed
 - **Folders go where you want.** Long press a folder to move it up, down or to a number, like any app. They no longer sort themselves at the bottom of the list. Your current order doesn't change when you update.
