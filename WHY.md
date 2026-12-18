@@ -23,8 +23,8 @@ Each does one job and works without the other. Together, your contacts show up i
 **Why Android 14 and later?**
 To build on recent Android features instead of working around old ones. That covers most phones sold since 2023.
 
-**Why a noncommercial license?**
-So anyone can read, change and share the code, and nobody can sell it. It means Tozen Home and Tozen Phone are source-available, not open source in the strict sense, so they can't be in F-Droid's main repository.
+**Why GPL 3?**
+So the code stays free: anyone can use it, change it and share it, and every version built on it stays free too. What stays mine is the identity: the names, the logos and the texts about Tozen. A changed version takes another name and credits the original.
 
 **Why not on the Play Store?**
 Not planned for now. APKs are signed and published on GitHub, with the signing fingerprint in each README.

@@ -1,0 +1,44 @@
+Tozen Home and Tozen Phone
+Copyright (C) 2026 SAKIΞ (https://sakie.me)
+Original repositories: https://github.com/sakie-me/tozen-home
+                       https://github.com/sakie-me/tozen-phone
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License, version 3, as published by the Free
+Software Foundation, with the additional terms below. It comes WITHOUT ANY
+WARRANTY. The full text of the license is in the LICENSE file.
+
+
+Additional terms, under section 7 of the GNU General Public License version 3
+
+1. Credits (section 7b)
+   Every copy, modified or not, and every work that includes all or part of this
+   code, keeps this file and the credits the app shows ("About", in its options):
+   the author's name and https://sakie.me. Its README or description also says,
+   where people can see it, with the address of the original repository:
+
+       Based on Tozen Home and Tozen Phone by SAKIΞ (https://sakie.me)
+
+2. Modified versions change their name (section 7c)
+   A modified version must be clearly marked as different from the original. It
+   uses another name, which contains neither "Tozen" nor any of the names listed
+   in point 3, and gives the address of the original repository. It must not be
+   presented as the original, or as made or approved by SAKIΞ.
+   Putting the unchanged app in a package is not a modification.
+
+3. Names, logos and identity (sections 7d and 7e)
+   This license gives no right to:
+   - the names "Tozen", "Tozen Home" and "Tozen Phone", and Tozen in any Japanese
+     script (当然, とうぜん, トウゼン);
+   - the author's names "Saki", "Saku", "Sakie", "Sakuya" and "SAKIΞ", in any
+     script, and the former names "Saki Launcher" and "Saku Phone";
+   - the logos and icons of these projects, and the chibi illustration (a portrait
+     of the author's avatar, original avatar by Larens);
+   - the texts that describe Tozen and its principles.
+   They belong to SAKIΞ. Two uses are allowed:
+   - unmodified copies carry them, exactly as they are;
+   - other works may name Tozen Home, Tozen Phone and SAKIΞ to say where they
+     come from.
+   Logos, icons and the illustration are not covered by the GNU General Public
+   License: they may be redistributed with unmodified copies, never changed, and
+   modified versions leave them out. Details in TRADEMARKS.md.

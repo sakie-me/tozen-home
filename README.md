@@ -79,6 +79,6 @@ Tozen Home is in beta. Found a bug, or a translation that sounds off? Open an [i
 
 ## License
 
-Source code under the [PolyForm Noncommercial License 1.0.0](LICENSE): free to study, modify and share, never to sell. The names, Japanese characters and logos are not covered by the license, see [TRADEMARKS.md](TRADEMARKS.md).
+The code is free software: [GPL 3](LICENSE), with three extra terms written in [NOTICE](NOTICE). In short: keep the credits, and if you change the app or build on its code, give it another name. The names, Japanese characters, logos and the texts about Tozen are mine, see [TRADEMARKS.md](TRADEMARKS.md).
 
 Made by **SAKIΞ** · [sakie.me](https://sakie.me). Code written with Claude (Anthropic) as collaborator.

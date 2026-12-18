@@ -26,7 +26,7 @@
     <string name="g_agenda">カレンダー</string>
     <string name="opt_apropos">このアプリについて</string>
     <string name="opt_par">制作：SAKIE  ·  SAKIE.ME  ›</string>
-    <string name="opt_credits">コードはPOLYFORM NONCOMMERCIAL 1.0.0ライセンス：改変と共有は自由、販売は禁止。TOZENの名前とロゴは著作権で保護されています。\nフォント：JETBRAINS MONO（SIL OPEN FONT LICENSE 1.1）。\nTOZEN HOMEはインターネットにアクセスしません。\nORIGINAL AVATAR BY LARENS.</string>
+    <string name="opt_credits">GPL 3のフリーソフトウェア：使用・改変・共有は自由。改変版は別の名前にし、オリジナルを明記すること。TOZENの名前とロゴは保護されています。\nフォント：JETBRAINS MONO（SIL OPEN FONT LICENSE 1.1）。\nTOZEN HOMEはインターネットにアクセスしません。\nORIGINAL AVATAR BY LARENS.</string>
     <string name="confirmer">確認しますか？</string>
     <string name="opt_fond_noir">テーマに合わせた壁紙</string>
     <string name="fond_choix">壁紙</string>
